@@ -12,6 +12,8 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -64,6 +66,8 @@ interface SettingsCloudViewProps {
   onLockNow: () => void;
   onUpdateSettings: (next: ShopSettings) => void;
   onImportState: (next: BiznakaState) => void;
+  onLoadDemoData: () => void;
+  onClearAllData: (options: { resetCatalogConfig: boolean }) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -76,6 +80,8 @@ export function SettingsCloudView({
   onLockNow,
   onUpdateSettings,
   onImportState,
+  onLoadDemoData,
+  onClearAllData,
   onNotify,
 }: SettingsCloudViewProps) {
   const [form, setForm] = useState<ShopSettings>(state.settings);
@@ -107,6 +113,11 @@ export function SettingsCloudView({
   const [pinDraft, setPinDraft] = useState('');
   const [pinConfirm, setPinConfirm] = useState('');
   const [pinFeedback, setPinFeedback] = useState<string | null>(null);
+
+  // Demo / Clear data modals
+  const [confirmDemoOpen, setConfirmDemoOpen] = useState(false);
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false);
+  const [clearCatalogConfig, setClearCatalogConfig] = useState(false);
 
   useEffect(() => {
     setForm(state.settings);
@@ -581,7 +592,7 @@ export function SettingsCloudView({
             Paramètres, sécurité & Cloudflare
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Profil propriétaire, thèmes premium, verrouillage PIN/biométrie, PWA, sauvegardes locales & Cloudflare D1/R2.
+            Profil propriétaire, thèmes premium, verrouillage PIN/biométrie, sauvegardes locales & Cloudflare D1 (base de données) / R2 (fichiers & photos).
           </p>
         </div>
         <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
@@ -1014,10 +1025,10 @@ export function SettingsCloudView({
                 <Cloud className="w-5 h-5 text-[#0F4C3A] shrink-0 mt-0.5" />
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    Cloudflare D1 & R2 (AppForge V3)
+                    Cloudflare D1 (base de données) & R2 (fichiers & photos)
                   </h2>
                   <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                    R2 est <strong>activé</strong> (bucket <code>appforge-cloud-files</code>) : idéal pour vos sauvegardes complètes avec photos.
+                    <strong>D1</strong> synchronise vos données de gestion (commandes, clients, stock). <strong>R2</strong> est activé pour vos sauvegardes complètes avec photos.
                   </p>
                 </div>
               </div>
@@ -1286,6 +1297,50 @@ export function SettingsCloudView({
               />
             </div>
           </section>
+
+          {/* Sample / Demo Data Management */}
+          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+            <div className="flex items-start gap-2.5">
+              <Database className="w-5 h-5 text-[#0F4C3A] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Données d’exemple
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                  Chargez la boutique de démonstration pour tester tous les modules, ou effacez vos données métier pour démarrer de zéro.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono tabular-nums text-slate-700">
+              <span>{state.orders.length} commandes</span>
+              <span>{state.products.length} articles</span>
+              <span>{state.customers.length} clients</span>
+              <span>{state.transactions.length} mouvements</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDemoOpen(true)}
+                className="py-2 px-3 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                Charger les exemples
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClearCatalogConfig(false);
+                  setConfirmClearOpen(true);
+                }}
+                className="py-2 px-3 border border-rose-200 bg-rose-50 text-rose-700 text-xs font-medium rounded-lg hover:bg-rose-100 flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Effacer les données
+              </button>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -1336,6 +1391,109 @@ export function SettingsCloudView({
                 className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
               >
                 Restaurer maintenant
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Load demo data confirmation modal */}
+      {confirmDemoOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">
+                Charger les données d’exemple
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmDemoOpen(false)}
+                className="p-1 text-slate-500 hover:bg-slate-100 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
+              <p>
+                Cette action charge la boutique de démonstration <strong className="text-slate-900">Atelier Soa Tana</strong> (articles, commandes détail & gros, clients, fournisseurs Chine/Madagascar, livreurs et trésorerie).
+              </p>
+              <p className="text-amber-700">
+                Votre thème visuel, votre photo propriétaire et votre code PIN seront conservés.
+              </p>
+            </div>
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDemoOpen(false)}
+                className="px-3 py-2 text-xs text-slate-600"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onLoadDemoData();
+                  setConfirmDemoOpen(false);
+                }}
+                className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
+              >
+                Charger les exemples
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clear all data confirmation modal */}
+      {confirmClearOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-base font-semibold text-slate-900">
+                Effacer toutes les données ?
+              </h3>
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="p-1 text-slate-500 hover:bg-slate-100 rounded-lg"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
+              <p>
+                Cette action supprime les <strong className="text-slate-900">commandes, articles, clients, fournisseurs, arrivages, livreurs, mouvements de trésorerie et créances/dettes</strong> sur cet appareil pour démarrer à zéro.
+              </p>
+              <p className="text-slate-500">
+                Votre profil boutique, thème visuel et code PIN restent intacts. Pensez à télécharger un backup JSON avant si besoin.
+              </p>
+              <label className="flex items-start gap-2 pt-1 text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={clearCatalogConfig}
+                  onChange={(e) => setClearCatalogConfig(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300"
+                />
+                <span>Réinitialiser aussi les catégories et zones de livraison</span>
+              </label>
+            </div>
+            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmClearOpen(false)}
+                className="px-3 py-2 text-xs text-slate-600"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClearAllData({ resetCatalogConfig: clearCatalogConfig });
+                  setConfirmClearOpen(false);
+                }}
+                className="px-4 py-2 bg-rose-700 text-white text-xs font-medium rounded-lg hover:bg-rose-800"
+              >
+                Effacer définitivement
               </button>
             </div>
           </div>

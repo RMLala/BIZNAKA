@@ -13,6 +13,7 @@ import {
   Package,
   Settings,
   ShoppingBag,
+  Sparkles,
   Truck,
   Users,
   Wallet,
@@ -39,7 +40,7 @@ import type {
   Supplier,
   TreasuryDirection,
 } from './types/biznaka';
-import { MERCHANT_AVATAR_URL } from './data/seed';
+import { INITIAL_STATE, MERCHANT_AVATAR_URL } from './data/seed';
 import { getOrderRemaining, getOrderTotal, getPurchaseUnitLandedCostAr } from './lib/format';
 import { loadSecurityConfig } from './lib/security';
 import { loadLocalState, saveLocalState } from './lib/storage';
@@ -54,6 +55,7 @@ import { FinanceView } from './components/FinanceView';
 import { LogisticsView } from './components/LogisticsView';
 import { SettingsCloudView } from './components/SettingsCloudView';
 import { GuideView } from './components/GuideView';
+import { AssistantView } from './components/AssistantView';
 import { LockScreen } from './components/LockScreen';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -73,6 +75,7 @@ const NAV_ITEMS: Array<{ id: AppSection; label: string; icon: typeof LayoutDashb
   { id: 'suppliers', label: 'Fournisseurs & Chine', icon: Globe },
   { id: 'finance', label: 'Trésorerie & dettes', icon: Wallet },
   { id: 'logistics', label: 'Livreurs & tournées', icon: Truck },
+  { id: 'assistant', label: 'Assistant IA', icon: Sparkles },
   { id: 'settings', label: 'Paramètres & Cloud', icon: Settings },
   { id: 'guide', label: 'Guide utilisateur', icon: BookOpen },
 ];
@@ -590,6 +593,38 @@ export default function App() {
   const handleImportState = (next: BiznakaState) => {
     setState({ ...next, updatedAt: new Date().toISOString() });
   };
+  const handleLoadDemoData = () => {
+    setSelectedOrderId(null);
+    setState((prev) => ({
+      ...INITIAL_STATE,
+      settings: {
+        ...INITIAL_STATE.settings,
+        theme: prev.settings.theme || INITIAL_STATE.settings.theme,
+        ownerAvatarUrl: prev.settings.ownerAvatarUrl,
+        ownerAvatarSizeKb: prev.settings.ownerAvatarSizeKb,
+      },
+      updatedAt: new Date().toISOString(),
+    }));
+    notify('Données d’exemple Atelier Soa Tana chargées.');
+  };
+  const handleClearAllData = ({ resetCatalogConfig }: { resetCatalogConfig: boolean }) => {
+    setSelectedOrderId(null);
+    setState((prev) => ({
+      ...prev,
+      categories: resetCatalogConfig ? [] : prev.categories,
+      zones: resetCatalogConfig ? [] : prev.zones,
+      products: [],
+      orders: [],
+      customers: [],
+      suppliers: [],
+      purchases: [],
+      couriers: [],
+      transactions: [],
+      manualDebts: [],
+      updatedAt: new Date().toISOString(),
+    }));
+    notify('Toutes les données métier ont été effacées. Vous démarrez à zéro.');
+  };
 
   const openOrderInView = (order: Order | null) => {
     if (!order) {
@@ -895,6 +930,9 @@ export default function App() {
               onNotify={notify}
             />
           )}
+          {activeSection === 'assistant' && (
+            <AssistantView state={state} onNotify={notify} />
+          )}
           {activeSection === 'settings' && (
             <SettingsCloudView
               state={state}
@@ -903,6 +941,8 @@ export default function App() {
               onLockNow={() => setIsLocked(true)}
               onUpdateSettings={handleUpdateSettings}
               onImportState={handleImportState}
+              onLoadDemoData={handleLoadDemoData}
+              onClearAllData={handleClearAllData}
               onNotify={notify}
             />
           )}

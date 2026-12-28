@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,6 +16,192 @@ const DEFAULT_PRODUCT_ID = 'BIZNAKA';
 const MAX_SNAPSHOT_BYTES = 450_000;
 const MAX_R2_FILE_BYTES = 10 * 1024 * 1024;
 const VALID_FILE_ID = /^[A-Za-z0-9_-]{1,80}$/;
+
+const ALLOWED_AI_MODELS = [
+  {
+    id: 'gemini-3.5-flash-lite',
+    label: 'Gemini 3.5 Flash Lite',
+    description: 'Réponses rapides pour vos analyses de rentabilité, relances MVola et légendes.',
+    default: true,
+    supportsThinking: false,
+  },
+] as const;
+
+const DEFAULT_AI_MODEL = 'gemini-3.5-flash-lite';
+
+const RAW_AI_DAILY_LIMIT = Number(process.env.AI_DAILY_MESSAGE_LIMIT || 3);
+const AI_DAILY_MESSAGE_LIMIT = Number.isFinite(RAW_AI_DAILY_LIMIT)
+  ? Math.max(1, Math.min(500, Math.round(RAW_AI_DAILY_LIMIT)))
+  : 3;
+
+const AI_QUOTA_D1_RESOURCE = 'ai-quota';
+const aiDailyUsage = new Map<string, number>();
+
+interface AiQuotaRecord {
+  dateKey: string;
+  used: number;
+  limit: number;
+  remaining: number;
+  resetTimezone: string;
+  source: 'd1' | 'local';
+}
+
+function getTodayKeyMadagascar(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Indian/Antananarivo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function resolveAiClientKey(req: Request): string {
+  const candidate =
+    typeof req.body?.installationId === 'string'
+      ? req.body.installationId
+      : typeof req.query?.installationId === 'string'
+        ? req.query.installationId
+        : '';
+  const cleaned = candidate.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 100);
+  if (cleaned.length >= 12) return `inst:${cleaned}`;
+  const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const ip = fwd || req.socket.remoteAddress || 'anon';
+  return `ip:${ip.slice(0, 64)}`;
+}
+
+function pruneOldAiUsage(todayKey: string) {
+  for (const key of aiDailyUsage.keys()) {
+    if (!key.startsWith(`${todayKey}:`)) {
+      aiDailyUsage.delete(key);
+    }
+  }
+}
+
+function buildQuotaRecord(used: number, dateKey: string, source: 'd1' | 'local'): AiQuotaRecord {
+  const safeUsed = Math.max(0, Math.floor(used));
+  return {
+    dateKey,
+    used: safeUsed,
+    limit: AI_DAILY_MESSAGE_LIMIT,
+    remaining: Math.max(0, AI_DAILY_MESSAGE_LIMIT - safeUsed),
+    resetTimezone: 'Indian/Antananarivo',
+    source,
+  };
+}
+
+function getAiQuotaSnapshotLocal(clientKey: string): AiQuotaRecord {
+  const dateKey = getTodayKeyMadagascar();
+  pruneOldAiUsage(dateKey);
+  const mapKey = `${dateKey}:${clientKey}`;
+  return buildQuotaRecord(aiDailyUsage.get(mapKey) || 0, dateKey, 'local');
+}
+
+function setAiQuotaLocal(clientKey: string, dateKey: string, used: number) {
+  pruneOldAiUsage(dateKey);
+  aiDailyUsage.set(`${dateKey}:${clientKey}`, Math.max(0, Math.floor(used)));
+}
+
+async function readAiQuotaFromD1(
+  cloudToken: string,
+  dateKey: string,
+): Promise<{ ok: boolean; revision: number; used: number }> {
+  const cfg = getAppForgeConfig();
+  try {
+    const upstream = await fetch(
+      `${cfg.workerUrl}/v1/cloud/snapshot?resource=${AI_QUOTA_D1_RESOURCE}`,
+      {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${cloudToken}` },
+      },
+    );
+    if (!upstream.ok) return { ok: false, revision: 0, used: 0 };
+    const data = await safeReadJson(upstream);
+    const revision = typeof data.revision === 'number' ? data.revision : 0;
+    const snap = data.snapshot as { dateKey?: unknown; used?: unknown } | null | undefined;
+    if (snap && snap.dateKey === dateKey && typeof snap.used === 'number' && Number.isFinite(snap.used)) {
+      return { ok: true, revision, used: Math.max(0, Math.floor(snap.used)) };
+    }
+    return { ok: true, revision, used: 0 };
+  } catch {
+    return { ok: false, revision: 0, used: 0 };
+  }
+}
+
+async function getAiQuota(clientKey: string, cloudToken: string): Promise<AiQuotaRecord> {
+  const dateKey = getTodayKeyMadagascar();
+  if (cloudToken) {
+    const d1 = await readAiQuotaFromD1(cloudToken, dateKey);
+    if (d1.ok) {
+      setAiQuotaLocal(clientKey, dateKey, d1.used);
+      return buildQuotaRecord(d1.used, dateKey, 'd1');
+    }
+  }
+  return getAiQuotaSnapshotLocal(clientKey);
+}
+
+async function incrementAiQuota(clientKey: string, cloudToken: string): Promise<AiQuotaRecord> {
+  const dateKey = getTodayKeyMadagascar();
+  const cfg = getAppForgeConfig();
+
+  if (cloudToken) {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const current = await readAiQuotaFromD1(cloudToken, dateKey);
+      if (!current.ok) break;
+      const nextUsed = current.used + 1;
+      try {
+        const push = await fetch(
+          `${cfg.workerUrl}/v1/cloud/snapshot?resource=${AI_QUOTA_D1_RESOURCE}`,
+          {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${cloudToken}`,
+            },
+            body: JSON.stringify({
+              expectedRevision: current.revision,
+              snapshot: {
+                dateKey,
+                used: nextUsed,
+                limit: AI_DAILY_MESSAGE_LIMIT,
+                updatedAt: new Date().toISOString(),
+              },
+            }),
+          },
+        );
+        if (push.ok) {
+          setAiQuotaLocal(clientKey, dateKey, nextUsed);
+          return buildQuotaRecord(nextUsed, dateKey, 'd1');
+        }
+        if (push.status !== 409) break;
+      } catch {
+        break;
+      }
+    }
+  }
+
+  pruneOldAiUsage(dateKey);
+  const mapKey = `${dateKey}:${clientKey}`;
+  const nextUsed = (aiDailyUsage.get(mapKey) || 0) + 1;
+  aiDailyUsage.set(mapKey, nextUsed);
+  return buildQuotaRecord(nextUsed, dateKey, 'local');
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+}
 
 function getAppForgeConfig() {
   const workerUrl = (
@@ -571,6 +758,169 @@ async function createServer() {
         configured: true,
         snapshot: null,
         message: 'Erreur réseau lors de la lecture Cloudflare D1.',
+      });
+    }
+  });
+
+  // --- Server-side Gemini AI Assistant ---
+  app.get('/api/ai/models', (_req: Request, res: Response) => {
+    res.json({
+      configured: Boolean((process.env.GEMINI_API_KEY || '').trim()),
+      dailyLimit: AI_DAILY_MESSAGE_LIMIT,
+      models: ALLOWED_AI_MODELS,
+    });
+  });
+
+  app.get('/api/ai/quota', async (req: Request, res: Response) => {
+    const clientKey = resolveAiClientKey(req);
+    const cloudToken = extractBearer(req);
+    const quota = await getAiQuota(clientKey, cloudToken);
+    res.json({
+      ok: true,
+      quota,
+    });
+  });
+
+  app.post('/api/ai/chat', async (req: Request, res: Response) => {
+    const ai = getGeminiClient();
+
+    if (!ai) {
+      res.status(503).json({
+        ok: false,
+        message:
+          'Le service Assistant IA n’est pas configuré sur le serveur. Vérifiez la variable GEMINI_API_KEY.',
+      });
+      return;
+    }
+
+    const clientKey = resolveAiClientKey(req);
+    const cloudToken = extractBearer(req);
+    const currentQuota = await getAiQuota(clientKey, cloudToken);
+
+    if (currentQuota.remaining <= 0) {
+      res.status(429).json({
+        ok: false,
+        quotaReached: true,
+        quota: currentQuota,
+        message: `Limite quotidienne atteinte (${currentQuota.used} / ${currentQuota.limit} messages inclus aujourd’hui). Le compteur repart à 00h00 (heure de Madagascar).`,
+      });
+      return;
+    }
+
+    const model = DEFAULT_AI_MODEL;
+
+    const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+    if (!message) {
+      res.status(400).json({ ok: false, message: 'Veuillez saisir un message.' });
+      return;
+    }
+    if (message.length > 4000) {
+      res.status(400).json({ ok: false, message: 'Votre message dépasse la limite de 4 000 caractères.' });
+      return;
+    }
+
+    const rawHistory: unknown[] = Array.isArray(req.body?.history) ? req.body.history : [];
+    const safeHistory: Array<{ role: 'user' | 'model'; text: string }> = rawHistory
+      .slice(-12)
+      .filter(
+        (item: unknown): item is { role: 'user' | 'model'; text: string } =>
+          Boolean(item) &&
+          typeof item === 'object' &&
+          ((item as { role?: unknown }).role === 'user' || (item as { role?: unknown }).role === 'model') &&
+          typeof (item as { text?: unknown }).text === 'string' &&
+          (item as { text: string }).text.trim().length > 0,
+      )
+      .map((item) => ({
+        role: item.role,
+        text: item.text.trim().slice(0, 3000),
+      }));
+
+    const shopContext =
+      typeof req.body?.shopContext === 'string' ? req.body.shopContext.trim().slice(0, 6000) : '';
+
+    const systemInstruction = [
+      'Tu es l’assistant commercial intégré à BIZNAKA Premium, une application de gestion e-commerce et vente directe conçue pour les commerçants à Madagascar.',
+      'Réponds toujours en français clair, professionnel, concret et directement exploitable (formatage léger avec titres courts et listes à puces).',
+      'Adapte tes conseils au contexte malgache : devise en Ariary (Ar), paiements MVola / Orange Money / Airtel Money / espèces / banque, canaux Facebook Live, WhatsApp, Instagram, TikTok et vente directe en boutique (détail et gros), livraisons motards Antananarivo / taxi-brousse provinces, et approvisionnements locaux ou imports Chine (CNY/USD + fret + douane).',
+      'Si un résumé chiffré de la boutique est fourni, appuie-toi strictement sur ces chiffres sans rien inventer. Si une information manque, indique-le clairement.',
+      'Ne demande jamais de clé API, de mot de passe ou de code PIN.',
+    ].join('\n');
+
+    const promptParts: string[] = [];
+    if (shopContext) {
+      promptParts.push(`=== RÉSUMÉ EN DIRECT DE LA BOUTIQUE ===\n${shopContext}\n=== FIN DU RÉSUMÉ ===`);
+    }
+    if (safeHistory.length > 0) {
+      const transcript = safeHistory
+        .map((turn) => `${turn.role === 'user' ? 'Commerçant' : 'Assistant'}: ${turn.text}`)
+        .join('\n\n');
+      promptParts.push(`Historique récent de la conversation :\n${transcript}`);
+    }
+    promptParts.push(`Nouvelle demande du commerçant :\n${message}`);
+
+    const inputText = promptParts.join('\n\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model,
+        input: inputText,
+        system_instruction: systemInstruction,
+        generation_config: { thinking_level: 'minimal' },
+        store: false,
+      });
+
+      const replyText =
+        typeof interaction.output_text === 'string' && interaction.output_text.trim()
+          ? interaction.output_text.trim()
+          : '';
+
+      if (!replyText) {
+        res.status(502).json({
+          ok: false,
+          message: 'Le modèle a retourné une réponse vide. Réessayez ou reformulez votre question.',
+        });
+        return;
+      }
+
+      const updatedQuota = await incrementAiQuota(clientKey, cloudToken);
+      res.json({
+        ok: true,
+        model,
+        text: replyText,
+        quota: updatedQuota,
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const status =
+        typeof (err as { status?: unknown })?.status === 'number'
+          ? (err as { status: number }).status
+          : 0;
+
+      if (status === 429 || /quota|rate limit|resource_exhausted/i.test(msg)) {
+        res.status(429).json({
+          ok: false,
+          message: 'Quota Gemini momentanément atteint. Veuillez réessayer dans quelques instants.',
+        });
+        return;
+      }
+      if (status === 401 || status === 403 || /api key|permission|unauthenticated/i.test(msg)) {
+        res.status(502).json({
+          ok: false,
+          message: 'La clé Gemini du serveur a été refusée. Vérifiez la configuration serveur.',
+        });
+        return;
+      }
+      if (status === 404 || /not found|model/i.test(msg)) {
+        res.status(404).json({
+          ok: false,
+          message: `Le modèle « ${model} » est indisponible. Sélectionnez un autre modèle.`,
+        });
+        return;
+      }
+      console.error('Gemini API error:', msg);
+      res.status(502).json({
+        ok: false,
+        message: 'Erreur lors de la communication avec le service IA. Veuillez réessayer.',
       });
     }
   });

@@ -140,6 +140,19 @@ const ARTICLES: GuideArticle[] = [
       'Cliquez régulièrement sur « Télécharger backup » pour conserver une copie JSON complète dans le dossier Téléchargements.',
     ],
   },
+  {
+    id: 'g7',
+    section: 'assistant',
+    sectionLabel: 'Ouvrir Assistant IA',
+    title: 'Assistant IA : 3 messages par jour inclus',
+    summary: 'Analysez vos ventes, rédigez vos posts Facebook Live et relances MVola.',
+    steps: [
+      'Chaque boutique bénéficie de 3 messages inclus par jour avec Gemini 3.5 Flash Lite (compteur synchronisé sur Cloudflare D1, remis à zéro à 00h00 heure de Madagascar).',
+      'Cochez « Inclure le résumé chiffré de ma boutique » pour obtenir des réponses basées sur vos vrais chiffres (sans transmettre les numéros personnels des clients).',
+      'Utilisez le bouton « Copier » sur chaque réponse pour la coller directement sur WhatsApp, Messenger ou Facebook.',
+      'Au-delà des 3 messages, utilisez « Copier le résumé + question » pour continuer gratuitement dans Gemini ou ChatGPT.',
+    ],
+  },
 ];
 
 export function GuideView({ onNavigate }: GuideViewProps) {

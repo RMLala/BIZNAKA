@@ -261,6 +261,7 @@ export type AppSection =
   | 'suppliers'
   | 'finance'
   | 'logistics'
+  | 'assistant'
   | 'settings'
   | 'guide';
 
