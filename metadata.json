@@ -1,0 +1,6 @@
+{
+  "name": "BIZNAKA — Gestion E-commerce Social Madagascar",
+  "description": "Plateforme premium de gestion de ventes sur réseaux sociaux (Facebook, WhatsApp, Instagram, TikTok), paiements Mobile Money (MVola, Orange Money, Airtel Money) et livraisons à Madagascar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
