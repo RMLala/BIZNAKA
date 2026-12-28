@@ -190,8 +190,8 @@ async function incrementAiQuota(clientKey: string, cloudToken: string): Promise<
   return buildQuotaRecord(nextUsed, dateKey, 'local');
 }
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+function getGeminiClient(overrideApiKey?: string): GoogleGenAI | null {
+  const apiKey = (overrideApiKey || process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return null;
   return new GoogleGenAI({
     apiKey,
@@ -782,13 +782,18 @@ async function createServer() {
   });
 
   app.post('/api/ai/chat', async (req: Request, res: Response) => {
-    const ai = getGeminiClient();
+    const rawUserKey =
+      typeof req.headers['x-user-gemini-key'] === 'string'
+        ? req.headers['x-user-gemini-key'].trim()
+        : '';
+    const usingPersonalKey = rawUserKey.length >= 20;
+    const ai = getGeminiClient(usingPersonalKey ? rawUserKey : undefined);
 
     if (!ai) {
       res.status(503).json({
         ok: false,
         message:
-          'Le service Assistant IA n’est pas configuré sur le serveur. Vérifiez la variable GEMINI_API_KEY.',
+          'Le service Assistant IA n’est pas configuré sur le serveur. Ajoutez votre clé API Gemini personnelle ou vérifiez GEMINI_API_KEY.',
       });
       return;
     }
@@ -797,12 +802,12 @@ async function createServer() {
     const cloudToken = extractBearer(req);
     const currentQuota = await getAiQuota(clientKey, cloudToken);
 
-    if (currentQuota.remaining <= 0) {
+    if (!usingPersonalKey && currentQuota.remaining <= 0) {
       res.status(429).json({
         ok: false,
         quotaReached: true,
         quota: currentQuota,
-        message: `Limite quotidienne atteinte (${currentQuota.used} / ${currentQuota.limit} messages inclus aujourd’hui). Le compteur repart à 00h00 (heure de Madagascar).`,
+        message: `Limite quotidienne atteinte (${currentQuota.used} / ${currentQuota.limit} messages inclus aujourd’hui). Le compteur repart à 00h00 (heure de Madagascar) ou ajoutez votre clé API Google AI Studio personnelle.`,
       });
       return;
     }
@@ -882,11 +887,14 @@ async function createServer() {
         return;
       }
 
-      const updatedQuota = await incrementAiQuota(clientKey, cloudToken);
+      const updatedQuota = usingPersonalKey
+        ? currentQuota
+        : await incrementAiQuota(clientKey, cloudToken);
       res.json({
         ok: true,
         model,
         text: replyText,
+        usingPersonalKey,
         quota: updatedQuota,
       });
     } catch (err: unknown) {
@@ -906,7 +914,9 @@ async function createServer() {
       if (status === 401 || status === 403 || /api key|permission|unauthenticated/i.test(msg)) {
         res.status(502).json({
           ok: false,
-          message: 'La clé Gemini du serveur a été refusée. Vérifiez la configuration serveur.',
+          message: usingPersonalKey
+            ? 'Votre clé API Gemini personnelle a été refusée par Google AI Studio. Vérifiez qu’elle est complète et active.'
+            : 'La clé Gemini du serveur a été refusée. Vérifiez la configuration serveur.',
         });
         return;
       }

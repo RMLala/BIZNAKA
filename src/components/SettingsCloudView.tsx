@@ -48,6 +48,7 @@ import {
   normalizeState,
   pullSnapshotFromCloud,
   pushSnapshotToCloud,
+  runWithValidCloudToken,
   saveLicenseSession,
   startAppForgeTrial,
   uploadBackupToR2,
@@ -62,12 +63,14 @@ import {
 interface SettingsCloudViewProps {
   state: BiznakaState;
   securityConfig: SecurityConfig;
+  licenseSession?: LicenseSession;
   onSecurityConfigChange: (next: SecurityConfig) => void;
   onLockNow: () => void;
   onUpdateSettings: (next: ShopSettings) => void;
   onImportState: (next: BiznakaState) => void;
   onLoadDemoData: () => void;
   onClearAllData: (options: { resetCatalogConfig: boolean }) => void;
+  onLicenseSessionChange?: (next: LicenseSession) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -76,12 +79,14 @@ const R2_BACKUP_FILE_ID = 'biznaka-full-backup';
 export function SettingsCloudView({
   state,
   securityConfig,
+  licenseSession,
   onSecurityConfigChange,
   onLockNow,
   onUpdateSettings,
   onImportState,
   onLoadDemoData,
   onClearAllData,
+  onLicenseSessionChange,
   onNotify,
 }: SettingsCloudViewProps) {
   const [form, setForm] = useState<ShopSettings>(state.settings);
@@ -90,7 +95,7 @@ export function SettingsCloudView({
 
   // Cloud & License state
   const [cloudStatus, setCloudStatus] = useState<CloudConfigStatus | null>(null);
-  const [session, setSession] = useState<LicenseSession>(() => loadLicenseSession());
+  const [session, setSession] = useState<LicenseSession>(() => licenseSession || loadLicenseSession());
   const [licenseCode, setLicenseCode] = useState('');
   const [workerOk, setWorkerOk] = useState<boolean | null>(null);
   const [quota, setQuota] = useState<CloudQuotaInfo | null>(null);
@@ -99,6 +104,13 @@ export function SettingsCloudView({
   const [actionBusy, setActionBusy] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
+  const [conflictRemoteRevision, setConflictRemoteRevision] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (licenseSession) {
+      setSession(licenseSession);
+    }
+  }, [licenseSession]);
 
   // Backup restore preview
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -171,6 +183,7 @@ export function SettingsCloudView({
   const persistSession = (next: LicenseSession) => {
     setSession(next);
     saveLicenseSession(next);
+    onLicenseSessionChange?.(next);
   };
 
   // --- Owner avatar upload ---
@@ -374,9 +387,14 @@ export function SettingsCloudView({
         persistSession({
           ...session,
           token: res.token,
-          cloudToken: res.cloudAccess?.token || session.cloudToken,
+          cloudToken: res.cloudAccess?.token || '',
+          cloudExpiresAt: res.cloudAccess?.expiresAt,
+          cloudEnabled: res.cloudAccess?.enabled ?? Boolean(res.cloudAccess?.token),
           kind: 'trial',
           expiresAt: res.expiresAt,
+          expired: false,
+          revoked: false,
+          lastVerifiedAt: new Date().toISOString(),
         });
       }
       setActionMessage(res.message);
@@ -398,9 +416,15 @@ export function SettingsCloudView({
         persistSession({
           ...session,
           token: res.token,
-          cloudToken: res.cloudAccess?.token || session.cloudToken,
+          cloudToken: res.cloudAccess?.token || '',
+          cloudExpiresAt: res.cloudAccess?.expiresAt,
+          cloudEnabled: res.cloudAccess?.enabled ?? Boolean(res.cloudAccess?.token),
           kind: 'license',
           licenseMode: res.licenseMode,
+          expiresAt: res.expiresAt,
+          expired: false,
+          revoked: false,
+          lastVerifiedAt: new Date().toISOString(),
         });
         setLicenseCode('');
       }
@@ -423,6 +447,20 @@ export function SettingsCloudView({
           kind: res.kind || session.kind,
           licenseMode: res.licenseMode || session.licenseMode,
           expiresAt: res.expiresAt || session.expiresAt,
+          cloudEnabled: res.cloudEnabled,
+          expired: false,
+          revoked: false,
+          lastVerifiedAt: new Date().toISOString(),
+        });
+      } else if (res.expired || res.revoked || res.invalid) {
+        persistSession({
+          ...session,
+          token: '',
+          cloudToken: '',
+          cloudExpiresAt: undefined,
+          expired: Boolean(res.expired),
+          revoked: Boolean(res.revoked || res.invalid),
+          lastVerifiedAt: new Date().toISOString(),
         });
       }
       setActionMessage(res.message);
@@ -434,17 +472,26 @@ export function SettingsCloudView({
   };
 
   const handleRefreshQuotaAndFiles = async () => {
-    if (!session.cloudToken) {
-      setActionMessage('Activez d’abord l’essai 168 h ou une licence pour interroger D1 & R2.');
-      return;
-    }
     setActionBusy('quota');
     setActionMessage(null);
     try {
-      const [qRes, fRes] = await Promise.all([
-        fetchCloudQuota(session.cloudToken),
-        listCloudFiles(session.cloudToken),
-      ]);
+      const wrapped = await runWithValidCloudToken(session, async (token) => {
+        const [qRes, fRes] = await Promise.all([fetchCloudQuota(token), listCloudFiles(token)]);
+        return {
+          unauthorized: Boolean(qRes.unauthorized || fRes.unauthorized),
+          qRes,
+          fRes,
+          message: qRes.message || fRes.message,
+        };
+      });
+      if (wrapped.session !== session) {
+        persistSession(wrapped.session);
+      }
+      if (!wrapped.result) {
+        setActionMessage(wrapped.authError || 'Accès Cloud indisponible.');
+        return;
+      }
+      const { qRes, fRes } = wrapped.result;
       setQuota(qRes);
       if (fRes.ok) {
         setR2Files(fRes.items || []);
@@ -465,18 +512,31 @@ export function SettingsCloudView({
     setActionBusy('push');
     setActionMessage(null);
     setConflictOpen(false);
+    setConflictRemoteRevision(null);
     try {
       const payload = useLightD1 ? buildLightSnapshotForD1(state) : state;
       const expected = typeof forceRevision === 'number' ? forceRevision : session.revision;
-      const res = await pushSnapshotToCloud(payload, session.cloudToken, expected);
+      const wrapped = await runWithValidCloudToken(session, (token) =>
+        pushSnapshotToCloud(payload, token, expected),
+      );
+      const latestSession = wrapped.session;
+      if (latestSession !== session) {
+        persistSession(latestSession);
+      }
+      if (!wrapped.result) {
+        setActionMessage(wrapped.authError || 'Accès Cloud indisponible.');
+        return;
+      }
+      const res = wrapped.result;
       if (res.conflict) {
+        setConflictRemoteRevision(typeof res.revision === 'number' ? res.revision : null);
         setConflictOpen(true);
         setActionMessage(res.message);
         return;
       }
       if (res.synced && typeof res.revision === 'number') {
         persistSession({
-          ...session,
+          ...latestSession,
           revision: res.revision,
           lastCloudSyncAt: res.syncedAt || new Date().toISOString(),
         });
@@ -493,18 +553,30 @@ export function SettingsCloudView({
     setActionBusy('pull');
     setActionMessage(null);
     setConflictOpen(false);
+    setConflictRemoteRevision(null);
     try {
-      const res = await pullSnapshotFromCloud(session.cloudToken);
+      const wrapped = await runWithValidCloudToken(session, (token) =>
+        pullSnapshotFromCloud(token),
+      );
+      const latestSession = wrapped.session;
+      if (latestSession !== session) {
+        persistSession(latestSession);
+      }
+      if (!wrapped.result) {
+        setActionMessage(wrapped.authError || 'Accès Cloud indisponible.');
+        return;
+      }
+      const res = wrapped.result;
       if (typeof res.revision === 'number') {
         persistSession({
-          ...session,
+          ...latestSession,
           revision: res.revision,
           lastCloudSyncAt: res.syncedAt || new Date().toISOString(),
         });
       }
       if (res.snapshot && Array.isArray(res.snapshot.orders)) {
         setPendingRestore({
-          source: `Cloudflare D1 (rév. ${res.revision ?? session.revision})`,
+          source: `Cloudflare D1 (rév. ${res.revision ?? latestSession.revision})`,
           state: normalizeState(res.snapshot),
           sizeLabel: formatBytes(new Blob([JSON.stringify(res.snapshot)]).size),
         });
@@ -518,29 +590,37 @@ export function SettingsCloudView({
   };
 
   const handleBackupToR2 = async () => {
-    if (!session.cloudToken) {
-      setActionMessage('Activez d’abord l’essai 168 h ou une licence pour utiliser Cloudflare R2.');
-      return;
-    }
     setActionBusy('r2-put');
     setActionMessage(null);
     try {
-      const res = await uploadBackupToR2(
-        state,
-        session.cloudToken,
-        R2_BACKUP_FILE_ID,
-        session.backupRevision || 0,
+      const wrapped = await runWithValidCloudToken(session, (token) =>
+        uploadBackupToR2(state, token, R2_BACKUP_FILE_ID, session.backupRevision || 0),
       );
+      const latestSession = wrapped.session;
+      if (latestSession !== session) {
+        persistSession(latestSession);
+      }
+      if (!wrapped.result) {
+        setActionMessage(wrapped.authError || 'Accès R2 indisponible.');
+        return;
+      }
+      const res = wrapped.result;
       if (res.ok) {
-        persistSession({
-          ...session,
-          backupRevision: res.revision ?? (session.backupRevision || 0) + 1,
+        const nextSess: LicenseSession = {
+          ...latestSession,
+          backupRevision: res.revision ?? (latestSession.backupRevision || 0) + 1,
           lastCloudSyncAt: res.updatedAt || new Date().toISOString(),
-        });
+        };
+        persistSession(nextSess);
         setActionMessage(
           `Archive complète envoyée sur Cloudflare R2 (${formatBytes(res.sizeBytes)} · rév. ${res.revision}).`,
         );
-        handleRefreshQuotaAndFiles();
+        const [qRes, fRes] = await Promise.all([
+          fetchCloudQuota(nextSess.cloudToken),
+          listCloudFiles(nextSess.cloudToken),
+        ]);
+        setQuota(qRes);
+        if (fRes.ok) setR2Files(fRes.items || []);
       } else {
         setActionMessage(res.message || 'Échec de l’envoi sur Cloudflare R2.');
       }
@@ -552,11 +632,20 @@ export function SettingsCloudView({
   };
 
   const handleRestoreFromR2 = async (fileId: string) => {
-    if (!session.cloudToken) return;
     setActionBusy('r2-get');
     setActionMessage(null);
     try {
-      const res = await downloadBackupFromR2(session.cloudToken, fileId);
+      const wrapped = await runWithValidCloudToken(session, (token) =>
+        downloadBackupFromR2(token, fileId),
+      );
+      if (wrapped.session !== session) {
+        persistSession(wrapped.session);
+      }
+      if (!wrapped.result) {
+        setActionMessage(wrapped.authError || 'Accès R2 indisponible.');
+        return;
+      }
+      const res = wrapped.result;
       if (!res.ok || !res.snapshot) {
         setActionMessage(res.message || 'Impossible de télécharger cette archive R2.');
         return;
@@ -1049,18 +1138,30 @@ export function SettingsCloudView({
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
                 <span className="text-slate-600">Statut licence</span>
-                <span className={session.token ? 'font-medium text-emerald-700' : 'text-slate-500'}>
+                <span className={session.token ? 'font-medium text-emerald-700' : 'text-amber-700 font-medium'}>
                   {session.token
                     ? session.kind === 'trial'
                       ? 'Essai 168 h actif'
                       : `Licence (${session.licenseMode || 'individual'})`
-                    : 'Mode local actif'}
+                    : session.revoked
+                      ? 'Révoquée / suspendue'
+                      : session.expired
+                        ? 'Expirée (lecture seule)'
+                        : 'Non activée'}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">Stockage R2</span>
-                <span className="font-medium text-emerald-700">
-                  Activé (20 Mo essai / 100 Mo licence)
+                <span className="text-slate-600">Accès Cloud D1 & R2</span>
+                <span
+                  className={
+                    session.cloudEnabled === false
+                      ? 'font-medium text-amber-700'
+                      : 'font-medium text-emerald-700'
+                  }
+                >
+                  {session.cloudEnabled === false
+                    ? 'Désactivé pour cette licence'
+                    : 'Activé (20 Mo R2 essai / 100 Mo licence)'}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
@@ -1101,8 +1202,8 @@ export function SettingsCloudView({
                   type="text"
                   value={licenseCode}
                   onChange={(e) => setLicenseCode(e.target.value)}
-                  placeholder="BZN-XXXX-XXXX-XXXX"
-                  className="flex-1 min-w-0 px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#0F4C3A]"
+                  placeholder="APF-XXXXX-XXXXX-XXXXX-XXXXX"
+                  className="flex-1 min-w-0 px-3 py-2 text-xs font-mono uppercase border border-slate-200 rounded-lg focus:outline-none focus:border-[#0F4C3A]"
                 />
                 <button
                   type="submit"
@@ -1124,6 +1225,7 @@ export function SettingsCloudView({
               <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 space-y-2 text-xs">
                 <p className="font-semibold text-amber-900">
                   Conflit de version D1 détecté (HTTP 409)
+                  {conflictRemoteRevision !== null ? ` · rév. Cloud ${conflictRemoteRevision}` : ''}
                 </p>
                 <p className="text-amber-800">
                   Une version plus récente existe sur le Cloud. Choisissez quelle copie conserver :
@@ -1138,7 +1240,7 @@ export function SettingsCloudView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handlePushCloud(session.revision + 1)}
+                    onClick={() => handlePushCloud(conflictRemoteRevision ?? session.revision + 1)}
                     className="px-2.5 py-1.5 bg-amber-700 text-white font-medium rounded-md hover:bg-amber-800"
                   >
                     Forcer ma version locale

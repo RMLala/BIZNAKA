@@ -13,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BiznakaState, Product, ProductCategory, SocialChannel } from '../types/biznaka';
+import type { BiznakaState, Product, ProductCategory, SocialChannel, Supplier } from '../types/biznaka';
 import { CHANNEL_LABELS, buildSocialCaption, exportToCsv, formatAr } from '../lib/format';
 import { compressProductImage } from '../lib/image';
 
@@ -26,6 +26,7 @@ interface ProductsViewProps {
   onAddCategory: (cat: ProductCategory) => void;
   onUpdateCategory: (cat: ProductCategory) => void;
   onDeleteCategory: (catId: string) => void;
+  onAddSupplier?: (supplier: Supplier) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -38,6 +39,7 @@ export function ProductsView({
   onAddCategory,
   onUpdateCategory,
   onDeleteCategory,
+  onAddSupplier,
   onNotify,
 }: ProductsViewProps) {
   const [search, setSearch] = useState('');
@@ -75,6 +77,13 @@ export function ProductsView({
   const [imageSizeKb, setImageSizeKb] = useState<number | undefined>(undefined);
   const [compressing, setCompressing] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
+
+  // Inline quick-create states inside product modal
+  const [quickCatOpen, setQuickCatOpen] = useState(false);
+  const [quickCatName, setQuickCatName] = useState('');
+  const [quickSupOpen, setQuickSupOpen] = useState(false);
+  const [quickSupName, setQuickSupName] = useState('');
+  const [quickSupOrigin, setQuickSupOrigin] = useState<'madagascar' | 'chine' | 'autre_import'>('chine');
 
   const categoryNames = useMemo(() => {
     const set = new Set<string>(state.categories.map((c) => c.name));
@@ -712,7 +721,7 @@ export function ProductsView({
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#0F4C3A]"
                 />
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Code SKU</span>
                   <input
@@ -722,8 +731,17 @@ export function ProductsView({
                     className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
                   />
                 </label>
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Catégorie</span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-700">Catégorie</span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickCatOpen((v) => !v)}
+                      className="text-[11px] font-medium text-[#0F4C3A] hover:underline"
+                    >
+                      {quickCatOpen ? 'Fermer' : '+ Nouvelle'}
+                    </button>
+                  </div>
                   <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
@@ -735,9 +753,39 @@ export function ProductsView({
                       </option>
                     ))}
                   </select>
-                </label>
+                  {quickCatOpen && (
+                    <div className="mt-1.5 flex gap-1.5">
+                      <input
+                        type="text"
+                        value={quickCatName}
+                        onChange={(e) => setQuickCatName(e.target.value)}
+                        placeholder="Nom catégorie"
+                        className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const trimmed = quickCatName.trim();
+                          if (!trimmed) return;
+                          onAddCategory({
+                            id: `cat-${Date.now()}`,
+                            name: trimmed,
+                            description: '',
+                          });
+                          setCategory(trimmed);
+                          setQuickCatName('');
+                          setQuickCatOpen(false);
+                          onNotify(`Catégorie « ${trimmed} » ajoutée et sélectionnée.`);
+                        }}
+                        className="px-2.5 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg whitespace-nowrap"
+                      >
+                        Créer
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Variante</span>
                   <input
@@ -747,8 +795,19 @@ export function ProductsView({
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                   />
                 </label>
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Fournisseur</span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-700">Fournisseur</span>
+                    {onAddSupplier && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickSupOpen((v) => !v)}
+                        className="text-[11px] font-medium text-[#0F4C3A] hover:underline"
+                      >
+                        {quickSupOpen ? 'Fermer' : '+ Nouveau'}
+                      </button>
+                    )}
+                  </div>
                   <select
                     value={supplierId}
                     onChange={(e) => setSupplierId(e.target.value)}
@@ -761,7 +820,60 @@ export function ProductsView({
                       </option>
                     ))}
                   </select>
-                </label>
+                  {quickSupOpen && onAddSupplier && (
+                    <div className="mt-1.5 space-y-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                      <input
+                        type="text"
+                        value={quickSupName}
+                        onChange={(e) => setQuickSupName(e.target.value)}
+                        placeholder="Nom fournisseur *"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                      <div className="flex gap-1.5">
+                        <select
+                          value={quickSupOrigin}
+                          onChange={(e) =>
+                            setQuickSupOrigin(e.target.value as 'madagascar' | 'chine' | 'autre_import')
+                          }
+                          className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                        >
+                          <option value="chine">Import Chine</option>
+                          <option value="madagascar">Madagascar</option>
+                          <option value="autre_import">Autre import</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = quickSupName.trim();
+                            if (!trimmed) return;
+                            const sup: Supplier = {
+                              id: `s-${Date.now()}`,
+                              name: trimmed,
+                              origin: quickSupOrigin,
+                              city: quickSupOrigin === 'chine' ? 'Guangzhou' : 'Antananarivo',
+                              country: quickSupOrigin === 'chine' ? 'Chine' : 'Madagascar',
+                              contactName: '',
+                              phone: '',
+                              channelHandle: '',
+                              currency: quickSupOrigin === 'chine' ? 'CNY' : 'MGA',
+                              leadTimeDays: quickSupOrigin === 'chine' ? 20 : 2,
+                              note: '',
+                              createdAt: new Date().toISOString(),
+                            };
+                            onAddSupplier(sup);
+                            setSupplierId(sup.id);
+                            setQuickSupName('');
+                            setQuickSupOpen(false);
+                            onNotify(`Fournisseur « ${sup.name} » ajouté et sélectionné.`);
+                          }}
+                          className="px-2.5 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg"
+                        >
+                          Créer
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <label className="block space-y-1">

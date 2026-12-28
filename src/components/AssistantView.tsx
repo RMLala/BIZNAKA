@@ -2,12 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  KeyRound,
   Loader2,
   RotateCcw,
   Send,
   Sparkles,
   Store,
+  Trash2,
 } from 'lucide-react';
 import type { BiznakaState } from '../types/biznaka';
 import {
@@ -20,7 +27,7 @@ import {
   getOrderTotal,
   getPurchaseLandedTotalAr,
 } from '../lib/format';
-import { loadLicenseSession } from '../lib/storage';
+import { ensureValidCloudToken, loadLicenseSession } from '../lib/storage';
 
 interface AiQuotaState {
   dateKey: string;
@@ -45,6 +52,38 @@ interface ChatMessage {
 
 const DEFAULT_MODEL_ID = 'gemini-3.5-flash-lite';
 const DEFAULT_DAILY_LIMIT = 3;
+const USER_GEMINI_KEY_STORAGE = 'biznaka_client_gemini_api_key_v1';
+const AI_STUDIO_APIKEY_URL = 'https://aistudio.google.com/apikey';
+
+function loadPersonalGeminiKey(): string {
+  try {
+    return (localStorage.getItem(USER_GEMINI_KEY_STORAGE) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function savePersonalGeminiKey(key: string) {
+  try {
+    if (key.trim()) {
+      localStorage.setItem(USER_GEMINI_KEY_STORAGE, key.trim());
+    } else {
+      localStorage.removeItem(USER_GEMINI_KEY_STORAGE);
+    }
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+function buildDirectSystemInstruction(): string {
+  return [
+    'Tu es l’assistant commercial intégré à BIZNAKA Premium, une application de gestion e-commerce et vente directe conçue pour les commerçants à Madagascar.',
+    'Réponds toujours en français clair, professionnel, concret et directement exploitable (formatage léger avec titres courts et listes à puces).',
+    'Adapte tes conseils au contexte malgache : devise en Ariary (Ar), paiements MVola / Orange Money / Airtel Money / espèces / banque, canaux Facebook Live, WhatsApp, Instagram, TikTok et vente directe en boutique (détail et gros), livraisons motards Antananarivo / taxi-brousse provinces, et approvisionnements locaux ou imports Chine (CNY/USD + fret + douane).',
+    'Si un résumé chiffré de la boutique est fourni, appuie-toi strictement sur ces chiffres sans rien inventer. Si une information manque, indique-le clairement.',
+    'Ne demande jamais de clé API, de mot de passe ou de code PIN.',
+  ].join('\n');
+}
 
 const QUICK_PROMPTS = [
   {
@@ -231,7 +270,12 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
     source: 'local',
   });
 
-  const licenseSession = useMemo(() => loadLicenseSession(), []);
+  const [personalApiKey, setPersonalApiKey] = useState<string>(() => loadPersonalGeminiKey());
+  const [keyDraft, setKeyDraft] = useState<string>(() => loadPersonalGeminiKey());
+  const [showKey, setShowKey] = useState(false);
+  const [keyPanelOpen, setKeyPanelOpen] = useState(false);
+
+  const [licenseSession, setLicenseSession] = useState(() => loadLicenseSession());
   const installationId = licenseSession.installationId;
   const cloudToken = licenseSession.cloudToken || '';
   const threadEndRef = useRef<HTMLDivElement | null>(null);
@@ -255,37 +299,144 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
         if (active) setServerConfigured(null);
       });
 
-    const headers: Record<string, string> = {};
-    if (cloudToken) {
-      headers.Authorization = `Bearer ${cloudToken}`;
-    }
-
-    fetch(`/api/ai/quota?installationId=${encodeURIComponent(installationId)}`, { headers })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data?.quota) return;
+    (async () => {
+      let activeToken = cloudToken;
+      if (licenseSession.token && licenseSession.cloudEnabled !== false) {
+        const ensured = await ensureValidCloudToken(licenseSession);
+        if (!active) return;
+        if (ensured.session.cloudToken !== licenseSession.cloudToken) {
+          setLicenseSession(ensured.session);
+        }
+        activeToken = ensured.session.cloudToken || '';
+      }
+      const headers: Record<string, string> = {};
+      if (activeToken) {
+        headers.Authorization = `Bearer ${activeToken}`;
+      }
+      const res = await fetch(
+        `/api/ai/quota?installationId=${encodeURIComponent(installationId)}`,
+        { headers },
+      ).catch(() => null);
+      const data = res && res.ok ? await res.json().catch(() => null) : null;
+      if (active && data?.quota) {
         setQuota(data.quota);
-      })
-      .catch(() => {});
+      }
+    })();
 
     return () => {
       active = false;
     };
-  }, [installationId, cloudToken]);
+  }, [installationId, cloudToken, licenseSession]);
 
   useEffect(() => {
     threadEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
   const shopContextSummary = useMemo(() => buildShopContextSummary(state), [state]);
-  const quotaExhausted = quota.remaining <= 0;
+  const hasPersonalKey = personalApiKey.trim().length >= 20;
+  const quotaExhausted = !hasPersonalKey && quota.remaining <= 0;
+
+  const handleSavePersonalKey = () => {
+    const trimmed = keyDraft.trim();
+    if (!trimmed) {
+      setErrorMsg('Collez votre clé API Google AI Studio (ex. AQ.... ou AIza...) avant d’enregistrer.');
+      return;
+    }
+    if (trimmed.length < 20 || /\s/.test(trimmed)) {
+      setErrorMsg(
+        'Format invalide : vérifiez que la clé API Google AI Studio est complète (au moins 20 caractères, sans espace).',
+      );
+      return;
+    }
+    savePersonalGeminiKey(trimmed);
+    setPersonalApiKey(trimmed);
+    setErrorMsg(null);
+    setKeyPanelOpen(false);
+    onNotify('Clé API Gemini personnelle enregistrée sur cet appareil.');
+  };
+
+  const handleClearPersonalKey = () => {
+    savePersonalGeminiKey('');
+    setPersonalApiKey('');
+    setKeyDraft('');
+    setErrorMsg(null);
+    onNotify('Clé personnelle supprimée — retour au quota inclus de 3 messages/jour.');
+  };
+
+  const handleCopyAiStudioUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(AI_STUDIO_APIKEY_URL);
+      onNotify('Lien Google AI Studio copié.');
+    } catch {
+      onNotify('Impossible de copier automatiquement.');
+    }
+  };
+
+  const callDirectGeminiWithPersonalKey = async (
+    userKey: string,
+    trimmed: string,
+    nextHistory: Array<{ role: 'user' | 'model'; text: string }>,
+    shopContext: string,
+  ): Promise<string> => {
+    const promptParts: string[] = [];
+    if (shopContext) {
+      promptParts.push(`=== RÉSUMÉ EN DIRECT DE LA BOUTIQUE ===\n${shopContext}\n=== FIN DU RÉSUMÉ ===`);
+    }
+    if (nextHistory.length > 0) {
+      const transcript = nextHistory
+        .map((turn) => `${turn.role === 'user' ? 'Commerçant' : 'Assistant'}: ${turn.text}`)
+        .join('\n\n');
+      promptParts.push(`Historique récent de la conversation :\n${transcript}`);
+    }
+    promptParts.push(`Nouvelle demande du commerçant :\n${trimmed}`);
+
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/interactions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': userKey,
+      },
+      body: JSON.stringify({
+        model: DEFAULT_MODEL_ID,
+        input: promptParts.join('\n\n'),
+        system_instruction: buildDirectSystemInstruction(),
+        generation_config: { thinking_level: 'minimal' },
+        store: false,
+      }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg =
+        (payload as { error?: { message?: string } })?.error?.message ||
+        `Google AI Studio a renvoyé une erreur (${res.status}).`;
+      throw new Error(msg);
+    }
+    if (typeof payload.output_text === 'string' && payload.output_text.trim()) {
+      return payload.output_text.trim();
+    }
+    const outputs = Array.isArray(payload.outputs) ? payload.outputs : [];
+    const textBlock = outputs
+      .map((o: { text?: string; content?: Array<{ text?: string }> }) => {
+        if (typeof o?.text === 'string') return o.text;
+        if (Array.isArray(o?.content)) {
+          return o.content.map((c) => c?.text || '').join('');
+        }
+        return '';
+      })
+      .join('\n')
+      .trim();
+    if (!textBlock) {
+      throw new Error('Réponse vide reçue depuis Google AI Studio.');
+    }
+    return textBlock;
+  };
 
   const handleSend = async (promptOverride?: string) => {
     const trimmed = (promptOverride ?? input).trim();
     if (!trimmed || loading) return;
     if (quotaExhausted) {
       setErrorMsg(
-        `Limite quotidienne atteinte (${quota.used} / ${quota.limit} messages inclus aujourd’hui). Le compteur repart à 00h00 (heure de Madagascar).`,
+        `Limite quotidienne atteinte (${quota.used} / ${quota.limit} messages inclus aujourd’hui). Revenez à 00h00 (Madagascar) ou ajoutez votre clé API Google AI Studio personnelle ci-dessus.`,
       );
       return;
     }
@@ -307,10 +458,23 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
     if (!promptOverride) setInput('');
     setLoading(true);
 
+    const activeUserKey = personalApiKey.trim();
+
     try {
+      let activeToken = cloudToken;
+      if (licenseSession.token && licenseSession.cloudEnabled !== false) {
+        const ensured = await ensureValidCloudToken(licenseSession);
+        if (ensured.session.cloudToken !== licenseSession.cloudToken) {
+          setLicenseSession(ensured.session);
+        }
+        activeToken = ensured.session.cloudToken || '';
+      }
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (cloudToken) {
-        headers.Authorization = `Bearer ${cloudToken}`;
+      if (activeToken) {
+        headers.Authorization = `Bearer ${activeToken}`;
+      }
+      if (activeUserKey.length >= 20) {
+        headers['X-User-Gemini-Key'] = activeUserKey;
       }
 
       const response = await fetch('/api/ai/chat', {
@@ -323,7 +487,36 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
           history: nextHistory,
           shopContext: includeContext ? shopContextSummary : '',
         }),
-      });
+      }).catch(() => null);
+
+      const contentType = response?.headers.get('content-type') || '';
+      const isJsonApi = Boolean(response && contentType.includes('application/json'));
+
+      if (!isJsonApi && activeUserKey.length >= 20) {
+        // Standalone Android APK bundle without Node /api proxy: call Gemini directly using merchant's own key
+        const directText = await callDirectGeminiWithPersonalKey(
+          activeUserKey,
+          trimmed,
+          nextHistory,
+          includeContext ? shopContextSummary : '',
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `m-${Date.now()}`,
+            role: 'model',
+            text: directText,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        return;
+      }
+
+      if (!response) {
+        setErrorMsg('Erreur réseau lors de la connexion au serveur BIZNAKA.');
+        return;
+      }
+
       const data = await response.json().catch(() => ({}));
       if (data?.quota) {
         setQuota(data.quota);
@@ -343,8 +536,12 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
         createdAt: new Date().toISOString(),
       };
       setMessages((prev) => [...prev, aiMessage]);
-    } catch {
-      setErrorMsg('Erreur réseau lors de la connexion au serveur BIZNAKA.');
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Erreur réseau lors de la connexion à l’assistant IA.';
+      setErrorMsg(msg);
     } finally {
       setLoading(false);
     }
@@ -389,15 +586,15 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="border-b border-slate-200 pb-4 sm:pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-[#0F4C3A]" />
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">Assistant IA</h1>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">Assistant IA</h1>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-xs sm:text-sm text-slate-500">
             Conseiller commercial et rédactionnel pour vos ventes sociales, votre boutique directe, vos stocks et vos imports Chine.
           </p>
         </div>
@@ -410,7 +607,7 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
             <button
               type="button"
               onClick={handleReset}
-              className="inline-flex items-center gap-1.5 px-3 py-2 border border-slate-200 bg-white text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 bg-white text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Nouvelle discussion
@@ -419,8 +616,8 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
         </div>
       </div>
 
-      {/* Shop context toggle + Daily quota (3/day, D1 synced) */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      {/* Shop context toggle + Daily quota (or Personal API Key active) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-3.5 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
         <div className="flex items-start gap-3 min-w-0 flex-1">
           <Store className="w-4 h-4 text-[#0F4C3A] shrink-0 mt-0.5" />
           <div className="text-xs text-slate-600 leading-relaxed">
@@ -434,42 +631,183 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
               Inclure le résumé chiffré de ma boutique
             </label>
             <p className="mt-0.5 text-[11px] text-slate-500 leading-relaxed">
-              Réponses rapides incluses via BIZNAKA (sans transmettre les numéros personnels des clients).
+              Réponses rapides sans transmettre les numéros personnels des clients.
             </p>
           </div>
         </div>
 
-        <div className="shrink-0 w-full lg:w-72 space-y-1.5 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4">
+        <div className="shrink-0 w-full lg:w-80 space-y-1.5 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-medium text-slate-700">Quota du jour</span>
-            <span
-              className={`font-mono tabular-nums font-semibold ${
-                quotaExhausted ? 'text-rose-700' : 'text-[#0F4C3A]'
-              }`}
-            >
-              {quota.remaining} / {quota.limit} restants
+            <span className="font-medium text-slate-700">
+              {hasPersonalKey ? 'Mode clé personnelle' : 'Quota inclus du jour'}
             </span>
+            {hasPersonalKey ? (
+              <span className="font-mono font-semibold text-emerald-700">
+                Clé Google AI Studio active
+              </span>
+            ) : (
+              <span
+                className={`font-mono tabular-nums font-semibold ${
+                  quotaExhausted ? 'text-rose-700' : 'text-[#0F4C3A]'
+                }`}
+              >
+                {quota.remaining} / {quota.limit} disponible{quota.remaining > 1 ? 's' : ''}
+              </span>
+            )}
           </div>
-          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all ${
-                quotaExhausted ? 'bg-rose-600' : 'bg-[#0F4C3A]'
-              }`}
-              style={{
-                width: `${Math.min(100, Math.round((quota.used / Math.max(1, quota.limit)) * 100))}%`,
-              }}
-            />
-          </div>
+          {!hasPersonalKey && (
+            <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  quotaExhausted ? 'bg-rose-600' : 'bg-[#0F4C3A]'
+                }`}
+                style={{
+                  width: `${Math.min(100, Math.round((quota.used / Math.max(1, quota.limit)) * 100))}%`,
+                }}
+              />
+            </div>
+          )}
           <p className="text-[11px] text-slate-500">
-            Réinit. 00h00 (Madagascar) ·{' '}
-            {quota.source === 'd1' ? 'Stocké sur Cloudflare D1' : 'Compteur local'}
-            {serverConfigured === false ? ' · Clé serveur absente' : ''}
+            {hasPersonalKey
+              ? 'Messages non limités par BIZNAKA (selon votre quota Google gratuit).'
+              : `${quota.used} utilisé${quota.used > 1 ? 's' : ''} · Réinit. 00h00 (Madagascar) · ${
+                  quota.source === 'd1' ? 'D1' : 'Local'
+                }${serverConfigured === false ? ' · Clé serveur absente' : ''}`}
           </p>
         </div>
       </div>
 
+      {/* Collapsible Personal Gemini API Key + Google AI Studio Guide */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setKeyPanelOpen((v) => !v)}
+          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <KeyRound className="w-4 h-4 text-[#0F4C3A] shrink-0" />
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-slate-900 truncate">
+                {hasPersonalKey
+                  ? 'Clé API Gemini personnelle configurée (Google AI Studio)'
+                  : 'Ajouter votre propre clé API Gemini (optionnel — gratuit)'}
+              </p>
+              <p className="text-[11px] text-slate-500 truncate">
+                {hasPersonalKey
+                  ? 'Cliquez pour modifier, supprimer ou consulter le guide.'
+                  : 'Utilisez votre propre clé Google AI Studio sans la limite de 3 msg/jour.'}
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-[#0F4C3A] shrink-0">
+            {keyPanelOpen ? 'Masquer' : 'Guide & clé'}
+            {keyPanelOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+          </span>
+        </button>
+
+        {keyPanelOpen && (
+          <div className="px-4 pb-4 pt-3 border-t border-slate-200 space-y-4 text-xs">
+            {/* Step-by-step exact guide + Direct Google AI Studio link */}
+            <div className="p-3.5 rounded-xl bg-[#ECF4F1]/60 border border-[#0F4C3A]/20 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-semibold text-slate-900">
+                  Comment obtenir votre clé API Google AI Studio gratuite (2 min) :
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <a
+                    href={AI_STUDIO_APIKEY_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
+                  >
+                    Ouvrir Google AI Studio
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={handleCopyAiStudioUrl}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-200 bg-white text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Copier le lien
+                  </button>
+                </div>
+              </div>
+              <ol className="space-y-1 text-slate-700 list-decimal list-inside leading-relaxed">
+                <li>
+                  Cliquez sur <strong>« Ouvrir Google AI Studio »</strong> ci-dessus (lien direct :{' '}
+                  <span className="font-mono text-[11px] underline">aistudio.google.com/apikey</span>).
+                </li>
+                <li>
+                  Connectez-vous avec votre compte <strong>Google / Gmail</strong> habituel.
+                </li>
+                <li>
+                  Appuyez sur <strong>« Create API key »</strong> (ou <em>Créer une clé API</em>) puis sélectionnez ou créez un projet.
+                </li>
+                <li>
+                  Copiez la clé générée (elle commence par <span className="font-mono font-semibold">AQ.</span> ou{' '}
+                  <span className="font-mono font-semibold">AIza</span>).
+                </li>
+                <li>
+                  Collez-la ci-dessous puis appuyez sur <strong>« Enregistrer la clé »</strong>.
+                </li>
+              </ol>
+            </div>
+
+            {/* Key input + Save/Delete */}
+            <div className="space-y-2">
+              <label className="block text-xs font-medium text-slate-700">
+                Votre clé API Gemini (<span className="font-mono">AQ....</span> ou <span className="font-mono">AIza...</span>)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <input
+                    type={showKey ? 'text' : 'password'}
+                    value={keyDraft}
+                    onChange={(e) => setKeyDraft(e.target.value)}
+                    placeholder="AQ.... ou AIzaSy..."
+                    autoComplete="off"
+                    className="w-full pl-3 pr-9 py-2 text-xs font-mono border border-slate-200 rounded-lg bg-white text-slate-900 focus:outline-none focus:border-[#0F4C3A]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowKey((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                    aria-label={showKey ? 'Masquer la clé' : 'Afficher la clé'}
+                  >
+                    {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleSavePersonalKey}
+                    className="px-3.5 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] whitespace-nowrap"
+                  >
+                    Enregistrer la clé
+                  </button>
+                  {hasPersonalKey && (
+                    <button
+                      type="button"
+                      onClick={handleClearPersonalKey}
+                      className="inline-flex items-center gap-1 px-3 py-2 border border-rose-200 bg-rose-50 text-rose-700 text-xs font-medium rounded-lg hover:bg-rose-100 whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Supprimer
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                Stockée uniquement sur cet appareil. Ne la saisissez pas sur un téléphone ou ordinateur partagé.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
       {/* Conversation Card */}
-      <div className="bg-white border border-slate-200 rounded-xl flex flex-col min-h-[480px] overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl flex flex-col min-h-[420px] sm:min-h-[480px] overflow-hidden">
         <div className="flex-1 p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[60vh]">
           {messages.length === 0 ? (
             <div className="space-y-6 py-4">
@@ -599,7 +937,9 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
               Copier le résumé + question (pour coller dans Gemini / ChatGPT)
             </button>
             <span className="text-[11px] font-mono tabular-nums text-slate-500">
-              {quota.used} / {quota.limit} utilisés{quota.source === 'd1' ? ' (D1)' : ''}
+              {hasPersonalKey
+                ? 'Clé API personnelle active'
+                : `${quota.remaining} message${quota.remaining > 1 ? 's' : ''} restant${quota.remaining > 1 ? 's' : ''} aujourd’hui${quota.source === 'd1' ? ' (D1)' : ''}`}
             </span>
           </div>
         </form>

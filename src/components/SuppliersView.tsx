@@ -95,6 +95,9 @@ export function SuppliersView({
     const p = state.products[0];
     return p ? [{ productId: p.id, name: p.name, qty: 10, unitCostForeign: 65 }] : [];
   });
+  const [quickSupOpen, setQuickSupOpen] = useState(false);
+  const [quickSupName, setQuickSupName] = useState('');
+  const [quickSupOrigin, setQuickSupOrigin] = useState<'madagascar' | 'chine' | 'autre_import'>('chine');
 
   const filteredSuppliers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -360,21 +363,21 @@ export function SuppliersView({
       </div>
 
       {/* KPI Strip */}
-      <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+      <div className="border border-slate-200 rounded-xl grid grid-cols-2 sm:grid-cols-3 gap-px bg-[var(--border-color)] overflow-hidden">
         <button
           type="button"
           onClick={() => {
             setTab('achats');
             setStatusFilter('en_transit');
           }}
-          className="p-5 text-left hover:bg-slate-50 transition-colors"
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
         >
-          <p className="text-xs text-slate-500">Lots en cours / transit</p>
-          <p className="mt-1.5 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+          <p className="text-[11px] sm:text-xs text-slate-500">Lots en cours / transit</p>
+          <p className="mt-1 sm:mt-1.5 text-base sm:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {stats.inTransitCount}
           </p>
-          <p className="mt-1 text-xs font-mono text-slate-500 tabular-nums">
-            Valeur rendue : {formatAr(stats.totalInTransitAr)}
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs font-mono text-slate-500 truncate tabular-nums">
+            Rendu : {formatAr(stats.totalInTransitAr)}
           </p>
         </button>
         <button
@@ -383,22 +386,24 @@ export function SuppliersView({
             setTab('fournisseurs');
             setOriginFilter('chine');
           }}
-          className="p-5 text-left hover:bg-slate-50 transition-colors"
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
         >
-          <p className="text-xs text-slate-500">Fournisseurs import Chine</p>
-          <p className="mt-1.5 text-2xl font-bold font-mono text-[#0F4C3A] tabular-nums">
+          <p className="text-[11px] sm:text-xs text-slate-500">Fournisseurs Chine</p>
+          <p className="mt-1 sm:mt-1.5 text-base sm:text-2xl font-bold font-mono text-[#0F4C3A] tabular-nums">
             {stats.chinaSuppliers}
           </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            Taux par défaut : 1 ¥ = {state.settings.defaultCnyRate} Ar
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
+            1 ¥ = {state.settings.defaultCnyRate} Ar
           </p>
         </button>
-        <div className="p-5">
-          <p className="text-xs text-slate-500">Solde achats à payer</p>
-          <p className="mt-1.5 text-2xl font-bold font-mono text-amber-700 tabular-nums">
+        <div className="col-span-2 sm:col-span-1 bg-white p-3.5 sm:p-5">
+          <p className="text-[11px] sm:text-xs text-slate-500">Solde achats à payer</p>
+          <p className="mt-1 sm:mt-1.5 text-base sm:text-2xl font-bold font-mono text-amber-700 tabular-nums">
             {formatAr(stats.unpaidSuppliers)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Fournisseurs, cargo & douane</p>
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500">
+            Fournisseurs, cargo & douane
+          </p>
         </div>
       </div>
 
@@ -861,8 +866,17 @@ export function SuppliersView({
                 </label>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Fournisseur *</span>
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-slate-700">Fournisseur *</span>
+                    <button
+                      type="button"
+                      onClick={() => setQuickSupOpen((v) => !v)}
+                      className="text-[11px] font-medium text-[#0F4C3A] hover:underline"
+                    >
+                      {quickSupOpen ? 'Fermer' : '+ Nouveau fournisseur'}
+                    </button>
+                  </div>
                   <select
                     value={poSupplierId}
                     onChange={(e) => {
@@ -887,7 +901,74 @@ export function SuppliersView({
                       </option>
                     ))}
                   </select>
-                </label>
+                  {quickSupOpen && (
+                    <div className="mt-1.5 space-y-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                      <input
+                        type="text"
+                        value={quickSupName}
+                        onChange={(e) => setQuickSupName(e.target.value)}
+                        placeholder="Nom fournisseur / usine *"
+                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                      />
+                      <div className="flex gap-1.5">
+                        <select
+                          value={quickSupOrigin}
+                          onChange={(e) =>
+                            setQuickSupOrigin(e.target.value as 'madagascar' | 'chine' | 'autre_import')
+                          }
+                          className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                        >
+                          <option value="chine">Import Chine (CNY)</option>
+                          <option value="madagascar">Madagascar (Ar)</option>
+                          <option value="autre_import">Autre import (USD)</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const trimmed = quickSupName.trim();
+                            if (!trimmed) return;
+                            const currency: 'MGA' | 'CNY' | 'USD' =
+                              quickSupOrigin === 'chine'
+                                ? 'CNY'
+                                : quickSupOrigin === 'madagascar'
+                                  ? 'MGA'
+                                  : 'USD';
+                            const sup: Supplier = {
+                              id: `s-${Date.now()}`,
+                              name: trimmed,
+                              origin: quickSupOrigin,
+                              city: quickSupOrigin === 'chine' ? 'Guangzhou' : 'Antananarivo',
+                              country: quickSupOrigin === 'chine' ? 'Chine' : 'Madagascar',
+                              contactName: '',
+                              phone: '',
+                              channelHandle: '',
+                              currency,
+                              leadTimeDays: quickSupOrigin === 'chine' ? 20 : 2,
+                              note: '',
+                              createdAt: new Date().toISOString(),
+                            };
+                            onAddSupplier(sup);
+                            setPoSupplierId(sup.id);
+                            setPoCurrency(sup.currency);
+                            setPoRate(
+                              sup.currency === 'CNY'
+                                ? state.settings.defaultCnyRate
+                                : sup.currency === 'USD'
+                                  ? state.settings.defaultUsdRate
+                                  : 1,
+                            );
+                            setQuickSupName('');
+                            setQuickSupOpen(false);
+                            onNotify(`Fournisseur « ${sup.name} » ajouté et sélectionné.`);
+                          }}
+                          className="px-2.5 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg"
+                        >
+                          Créer
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block space-y-1">
                     <span className="text-xs font-medium text-slate-700">Devise</span>

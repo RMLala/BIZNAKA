@@ -228,22 +228,22 @@ export function DashboardView({
   const saleTypeGrand = metrics.retailRevenue + metrics.wholesaleRevenue || 1;
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-3 sm:gap-4">
         <div>
           <p className="text-xs text-slate-500">
             {state.settings.shopName} · {state.settings.city} · {getPeriodLabel(period)}
           </p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance">
+          <h1 className="mt-1 text-xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance">
             Tableau de bord financier
           </h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 self-start lg:self-auto">
           <PeriodFilter value={period} onChange={setPeriod} />
           <button
             type="button"
             onClick={onOpenNewOrder}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0F4C3A] text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 bg-[#0F4C3A] text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             Nouvelle vente
@@ -251,53 +251,57 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Primary Profitability Strip: CA / Coût de revient / Marge / Dépenses / Résultat */}
-      <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 overflow-hidden">
+      {/* Primary Profitability Strip: compact 2-col bento on mobile, 5-col strip on xl */}
+      <div className="border border-slate-200 rounded-xl grid grid-cols-2 xl:grid-cols-5 gap-px bg-[var(--border-color)] overflow-hidden">
         <button
           type="button"
           onClick={() => onJump({ section: 'orders', status: 'toutes' })}
-          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+          className="col-span-2 xl:col-span-1 bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors group"
         >
-          <p className="text-xs text-slate-500 flex items-center justify-between">
+          <p className="text-[11px] sm:text-xs text-slate-500 flex items-center justify-between">
             Chiffre d’affaires
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
           </p>
-          <p className="mt-2 text-xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
-            {formatAr(metrics.totalRevenue)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            {metrics.validCount} vente(s) validée(s)
-          </p>
+          <div className="mt-1 sm:mt-2 flex xl:block items-baseline justify-between gap-2">
+            <p className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+              {formatAr(metrics.totalRevenue)}
+            </p>
+            <p className="xl:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
+              {metrics.validCount} vente(s)
+            </p>
+          </div>
         </button>
 
         <button
           type="button"
           onClick={() => onJump({ section: 'suppliers', tab: 'achats' })}
-          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+          className="bg-white p-3 sm:p-5 text-left hover:bg-slate-50 transition-colors group"
         >
-          <p className="text-xs text-slate-500 flex items-center justify-between">
+          <p className="text-[11px] sm:text-xs text-slate-500 flex items-center justify-between">
             Coût de revient
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
           </p>
-          <p className="mt-2 text-xl font-bold tracking-tight text-slate-800 font-mono tabular-nums">
+          <p className="mt-1 sm:mt-2 text-base sm:text-xl font-bold tracking-tight text-slate-800 font-mono tabular-nums">
             {formatAr(metrics.cogs)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Marchandises vendues</p>
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate">
+            Marchandises vendues
+          </p>
         </button>
 
         <button
           type="button"
           onClick={() => onJump({ section: 'products' })}
-          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+          className="bg-white p-3 sm:p-5 text-left hover:bg-slate-50 transition-colors group"
         >
-          <p className="text-xs text-slate-500 flex items-center justify-between">
+          <p className="text-[11px] sm:text-xs text-slate-500 flex items-center justify-between">
             Marge brute
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
           </p>
-          <p className="mt-2 text-xl font-bold tracking-tight text-emerald-700 font-mono tabular-nums">
+          <p className="mt-1 sm:mt-2 text-base sm:text-xl font-bold tracking-tight text-emerald-700 font-mono tabular-nums">
             {formatAr(metrics.grossMargin)}
           </p>
-          <p className="mt-1 text-xs text-emerald-700 font-mono tabular-nums">
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-emerald-700 font-mono tabular-nums">
             Taux : {metrics.marginRate}%
           </p>
         </button>
@@ -305,16 +309,16 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onJump({ section: 'finance', tab: 'journal', direction: 'out' })}
-          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+          className="bg-white p-3 sm:p-5 text-left hover:bg-slate-50 transition-colors group"
         >
-          <p className="text-xs text-slate-500 flex items-center justify-between">
-            Dépenses d’exploitation
+          <p className="text-[11px] sm:text-xs text-slate-500 flex items-center justify-between">
+            Dépenses exploit.
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
           </p>
-          <p className="mt-2 text-xl font-bold tracking-tight text-amber-700 font-mono tabular-nums">
+          <p className="mt-1 sm:mt-2 text-base sm:text-xl font-bold tracking-tight text-amber-700 font-mono tabular-nums">
             {formatAr(metrics.operatingExpenses)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate tabular-nums">
             Pub, loyer, livreurs, sacs
           </p>
         </button>
@@ -322,20 +326,20 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onJump({ section: 'finance', tab: 'journal' })}
-          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+          className="bg-white p-3 sm:p-5 text-left hover:bg-slate-50 transition-colors group"
         >
-          <p className="text-xs text-slate-500 flex items-center justify-between">
+          <p className="text-[11px] sm:text-xs text-slate-500 flex items-center justify-between">
             Résultat net estimé
             <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
           </p>
           <p
-            className={`mt-2 text-xl font-bold tracking-tight font-mono tabular-nums ${
+            className={`mt-1 sm:mt-2 text-base sm:text-xl font-bold tracking-tight font-mono tabular-nums ${
               metrics.netResult >= 0 ? 'text-[#0F4C3A]' : 'text-rose-600'
             }`}
           >
             {formatAr(metrics.netResult)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 font-mono tabular-nums">
             Rentabilité : {metrics.netRate}%
           </p>
         </button>
@@ -406,8 +410,8 @@ export function DashboardView({
       </div>
 
       {/* Main Analytics Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-6 flex flex-col">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
+        <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-4 sm:p-6 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -501,18 +505,22 @@ export function DashboardView({
           </div>
           <div className="mt-4 flex flex-wrap gap-5 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-0.5 bg-[#0F4C3A]" /> Chiffre d’affaires
+              <span className="w-3 h-0.5" style={{ backgroundColor: chartColors.primary }} /> Chiffre d’affaires
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-0.5 bg-[#C27A14]" /> Marge brute
+              <span className="w-3 h-0.5" style={{ backgroundColor: chartColors.secondary }} /> Marge brute
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-0.5 border-t border-dashed border-slate-500" /> Coût de revient
+              <span
+                className="w-3 h-0.5 border-t border-dashed"
+                style={{ borderColor: chartColors.muted }}
+              />{' '}
+              Coût de revient
             </span>
           </div>
         </div>
 
-        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-6">
+        <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-6 flex flex-col justify-between gap-5 sm:gap-6">
           <div className="space-y-6">
             {/* Retail vs Wholesale */}
             <div>

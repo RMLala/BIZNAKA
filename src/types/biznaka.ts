@@ -314,9 +314,14 @@ export interface LicenseSession {
   installationId: string;
   token: string;
   cloudToken: string;
+  cloudExpiresAt?: string;
+  cloudEnabled?: boolean;
   kind?: string;
   licenseMode?: string;
   expiresAt?: string;
+  expired?: boolean;
+  revoked?: boolean;
+  lastVerifiedAt?: string;
   revision: number;
   lastCloudSyncAt?: string;
   lastLocalBackupAt?: string;

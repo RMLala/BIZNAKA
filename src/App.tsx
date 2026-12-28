@@ -3,18 +3,22 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Globe,
   LayoutDashboard,
   Lock,
   Menu,
+  MoreHorizontal,
   Package,
+  Redo2,
   Settings,
   ShoppingBag,
   Sparkles,
   Truck,
+  Undo2,
   Users,
   Wallet,
   X,
@@ -26,6 +30,7 @@ import type {
   Courier,
   Customer,
   DeliveryZone,
+  LicenseSession,
   ManualDebt,
   Order,
   OrderStatus,
@@ -43,7 +48,16 @@ import type {
 import { INITIAL_STATE, MERCHANT_AVATAR_URL } from './data/seed';
 import { getOrderRemaining, getOrderTotal, getPurchaseUnitLandedCostAr } from './lib/format';
 import { loadSecurityConfig } from './lib/security';
-import { loadLocalState, saveLocalState } from './lib/storage';
+import {
+  ensureValidCloudToken,
+  isLicenseSessionActive,
+  isLicenseSessionExpired,
+  loadLicenseSession,
+  loadLocalState,
+  saveLicenseSession,
+  saveLocalState,
+  verifyCloudLicense,
+} from './lib/storage';
 import { APP_NAME, APP_VERSION } from './lib/version';
 import { BiznakaLogo } from './components/BiznakaLogo';
 import { DashboardView, type DashboardJumpTarget } from './components/DashboardView';
@@ -57,6 +71,7 @@ import { SettingsCloudView } from './components/SettingsCloudView';
 import { GuideView } from './components/GuideView';
 import { AssistantView } from './components/AssistantView';
 import { LockScreen } from './components/LockScreen';
+import { LicenseGate } from './components/LicenseGate';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
@@ -80,8 +95,19 @@ const NAV_ITEMS: Array<{ id: AppSection; label: string; icon: typeof LayoutDashb
   { id: 'guide', label: 'Guide utilisateur', icon: BookOpen },
 ];
 
+const MOBILE_PRIMARY_NAV: Array<{ id: AppSection; label: string; icon: typeof LayoutDashboard }> = [
+  { id: 'dashboard', label: 'Tableau', icon: LayoutDashboard },
+  { id: 'orders', label: 'Commandes', icon: ShoppingBag },
+  { id: 'products', label: 'Catalogue', icon: Package },
+  { id: 'finance', label: 'Tréso', icon: Wallet },
+];
+
+const MAX_UNDO_HISTORY = 15;
+
 export default function App() {
   const [state, setState] = useState<BiznakaState>(() => loadLocalState());
+  const [undoStack, setUndoStack] = useState<BiznakaState[]>([]);
+  const [redoStack, setRedoStack] = useState<BiznakaState[]>([]);
   const [securityConfig, setSecurityConfig] = useState<SecurityConfig>(() => loadSecurityConfig());
   const [isLocked, setIsLocked] = useState<boolean>(() => {
     const cfg = loadSecurityConfig();
@@ -89,11 +115,15 @@ export default function App() {
     return !cfg.dismissedSetup;
   });
 
+  // License gate & read-only expired mode
+  const [licenseSession, setLicenseSession] = useState<LicenseSession>(() => loadLicenseSession());
+  const [readOnlyMode, setReadOnlyMode] = useState(false);
+
   const [activeSection, setActiveSection] = useState<AppSection>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [newOrderOpen, setNewOrderOpen] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; canUndo?: boolean } | null>(null);
 
   // Contextual deep-link states when jumping from KPIs or cross-module links
   const [ordersInitialFilter, setOrdersInitialFilter] = useState<OrderStatus | 'toutes' | 'actives'>('toutes');
@@ -112,9 +142,99 @@ export default function App() {
     channel: SocialChannel;
   } | null>(null);
 
+  const licenseSessionRef = useRef(licenseSession);
+  licenseSessionRef.current = licenseSession;
+  const lastLicenseCheckRef = useRef(0);
+  const licenseCheckInFlightRef = useRef(false);
+
+  const licenseActive = isLicenseSessionActive(licenseSession);
+  const licenseExpired = isLicenseSessionExpired(licenseSession);
+  const effectiveReadOnly = readOnlyMode || !licenseActive;
+
   useEffect(() => {
     saveLocalState(state);
   }, [state]);
+
+  const runLicenseVerification = useCallback(async (force = false) => {
+    const current = licenseSessionRef.current;
+    if (!current.token || licenseCheckInFlightRef.current) return;
+    const now = Date.now();
+    if (!force && now - lastLicenseCheckRef.current < 5 * 60 * 1000) return;
+    licenseCheckInFlightRef.current = true;
+    lastLicenseCheckRef.current = now;
+
+    try {
+      const res = await verifyCloudLicense(current.installationId, current.token);
+      if (res.offline) return;
+
+      if (res.valid) {
+        let next: LicenseSession = {
+          ...current,
+          kind: res.kind || current.kind,
+          licenseMode: res.licenseMode || current.licenseMode,
+          expiresAt: res.expiresAt || current.expiresAt,
+          cloudEnabled: res.cloudEnabled,
+          expired: false,
+          revoked: false,
+          lastVerifiedAt: new Date().toISOString(),
+        };
+        if (next.cloudEnabled !== false) {
+          const ensured = await ensureValidCloudToken(next);
+          next = ensured.session;
+        }
+        saveLicenseSession(next);
+        setLicenseSession(next);
+        return;
+      }
+
+      if (res.expired || res.revoked || res.invalid) {
+        const next: LicenseSession = {
+          ...current,
+          token: '',
+          cloudToken: '',
+          cloudExpiresAt: undefined,
+          expired: Boolean(res.expired),
+          revoked: Boolean(res.revoked || res.invalid),
+          lastVerifiedAt: new Date().toISOString(),
+        };
+        saveLicenseSession(next);
+        setLicenseSession(next);
+        setReadOnlyMode(true);
+        setToast({
+          message:
+            res.revoked || res.invalid
+              ? 'Licence révoquée ou appareil désactivé — passage en mode consultation & sauvegarde.'
+              : 'Licence ou essai expiré — passage en mode consultation & sauvegarde.',
+          canUndo: false,
+        });
+      }
+    } catch {
+      // Preserve session gracefully on unexpected transient error
+    } finally {
+      licenseCheckInFlightRef.current = false;
+    }
+  }, []);
+
+  // Verify license on startup, foreground return (throttled 5 min), and network recovery
+  useEffect(() => {
+    void runLicenseVerification(true);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void runLicenseVerification(false);
+      }
+    };
+    const handleOnline = () => {
+      void runLicenseVerification(true);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [runLicenseVerification]);
 
   // Apply selected premium theme globally
   useEffect(() => {
@@ -147,11 +267,62 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3200);
+    const timer = window.setTimeout(() => setToast(null), toast.canUndo ? 5500 : 3400);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const notify = (message: string) => setToast(message);
+  const notify = (message: string, canUndo = false) => {
+    setToast((prev) => {
+      if (canUndo) return { message, canUndo: true };
+      // Preserve an active undo button if a child calls notify() right after a state mutation
+      if (prev?.canUndo) return { message, canUndo: true };
+      return { message, canUndo: false };
+    });
+  };
+
+  const blockReadOnly = () => {
+    setToast({
+      message:
+        'Mode lecture seule : licence inactive ou expirée. Consultation, export CSV et sauvegarde JSON restent disponibles.',
+      canUndo: false,
+    });
+  };
+
+  const commitState = (updater: (prev: BiznakaState) => BiznakaState, allowUndo = true): boolean => {
+    if (effectiveReadOnly) {
+      blockReadOnly();
+      return false;
+    }
+    setState((prev) => {
+      const next = updater(prev);
+      if (next === prev) return prev;
+      if (allowUndo) {
+        setUndoStack((stack) => [...stack.slice(-(MAX_UNDO_HISTORY - 1)), prev]);
+        setRedoStack([]);
+        setToast({ message: 'Modification enregistrée.', canUndo: true });
+      }
+      return next;
+    });
+    return true;
+  };
+
+  const handleUndo = () => {
+    if (effectiveReadOnly || undoStack.length === 0) return;
+    const previous = undoStack[undoStack.length - 1];
+    setUndoStack((stack) => stack.slice(0, -1));
+    setRedoStack((stack) => [...stack.slice(-(MAX_UNDO_HISTORY - 1)), state]);
+    setState(previous);
+    setToast({ message: 'Dernière action annulée et état restauré.', canUndo: false });
+  };
+
+  const handleRedo = () => {
+    if (effectiveReadOnly || redoStack.length === 0) return;
+    const next = redoStack[redoStack.length - 1];
+    setRedoStack((stack) => stack.slice(0, -1));
+    setUndoStack((stack) => [...stack.slice(-(MAX_UNDO_HISTORY - 1)), state]);
+    setState(next);
+    setToast({ message: 'Action rétablie.', canUndo: true });
+  };
 
   const ownerAvatar = state.settings.ownerAvatarUrl || MERCHANT_AVATAR_URL;
 
@@ -188,7 +359,7 @@ export default function App() {
 
   // --- Orders ---
   const handleAddOrder = (order: Order) => {
-    setState((prev) => {
+    commitState((prev) => {
       const existingCustomer = prev.customers.find(
         (c) => c.phone.replace(/\s+/g, '') === order.customerPhone.replace(/\s+/g, ''),
       );
@@ -246,7 +417,7 @@ export default function App() {
   };
 
   const handleUpdateOrder = (updated: Order) => {
-    setState((prev) => {
+    commitState((prev) => {
       const oldOrder = prev.orders.find((o) => o.id === updated.id);
       let nextProducts = prev.products;
       if (oldOrder) {
@@ -278,7 +449,7 @@ export default function App() {
   };
 
   const handleDeleteOrder = (orderId: string) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       orders: prev.orders.filter((o) => o.id !== orderId),
       updatedAt: new Date().toISOString(),
@@ -291,7 +462,7 @@ export default function App() {
     wallet: PaymentMethod,
     ref: string,
   ) => {
-    setState((prev) => {
+    commitState((prev) => {
       const target = prev.orders.find((o) => o.id === orderId);
       if (!target) return prev;
       const total = getOrderTotal(target);
@@ -343,31 +514,31 @@ export default function App() {
 
   // --- Products & Categories ---
   const handleAddProduct = (product: Product) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       products: [product, ...prev.products],
       updatedAt: new Date().toISOString(),
     }));
   };
   const handleUpdateProduct = (updated: Product) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       products: prev.products.map((p) => (p.id === updated.id ? updated : p)),
       updatedAt: new Date().toISOString(),
     }));
   };
   const handleDeleteProduct = (productId: string) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       products: prev.products.filter((p) => p.id !== productId),
       updatedAt: new Date().toISOString(),
     }));
   };
   const handleAddCategory = (cat: ProductCategory) => {
-    setState((prev) => ({ ...prev, categories: [...prev.categories, cat] }));
+    commitState((prev) => ({ ...prev, categories: [...prev.categories, cat] }));
   };
   const handleUpdateCategory = (cat: ProductCategory) => {
-    setState((prev) => {
+    commitState((prev) => {
       const old = prev.categories.find((c) => c.id === cat.id);
       return {
         ...prev,
@@ -379,7 +550,7 @@ export default function App() {
     });
   };
   const handleDeleteCategory = (catId: string) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       categories: prev.categories.filter((c) => c.id !== catId),
     }));
@@ -387,16 +558,16 @@ export default function App() {
 
   // --- Customers ---
   const handleAddCustomer = (customer: Customer) => {
-    setState((prev) => ({ ...prev, customers: [customer, ...prev.customers] }));
+    commitState((prev) => ({ ...prev, customers: [customer, ...prev.customers] }));
   };
   const handleUpdateCustomer = (customer: Customer) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       customers: prev.customers.map((c) => (c.id === customer.id ? customer : c)),
     }));
   };
   const handleDeleteCustomer = (customerId: string) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       customers: prev.customers.filter((c) => c.id !== customerId),
     }));
@@ -404,19 +575,19 @@ export default function App() {
 
   // --- Suppliers & Purchases ---
   const handleAddSupplier = (s: Supplier) => {
-    setState((prev) => ({ ...prev, suppliers: [s, ...prev.suppliers] }));
+    commitState((prev) => ({ ...prev, suppliers: [s, ...prev.suppliers] }));
   };
   const handleUpdateSupplier = (s: Supplier) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       suppliers: prev.suppliers.map((x) => (x.id === s.id ? s : x)),
     }));
   };
   const handleDeleteSupplier = (id: string) => {
-    setState((prev) => ({ ...prev, suppliers: prev.suppliers.filter((x) => x.id !== id) }));
+    commitState((prev) => ({ ...prev, suppliers: prev.suppliers.filter((x) => x.id !== id) }));
   };
   const handleAddPurchase = (po: PurchaseOrder) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       purchases: [po, ...prev.purchases],
       transactions:
@@ -439,16 +610,16 @@ export default function App() {
     }));
   };
   const handleUpdatePurchase = (po: PurchaseOrder) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       purchases: prev.purchases.map((x) => (x.id === po.id ? po : x)),
     }));
   };
   const handleDeletePurchase = (id: string) => {
-    setState((prev) => ({ ...prev, purchases: prev.purchases.filter((x) => x.id !== id) }));
+    commitState((prev) => ({ ...prev, purchases: prev.purchases.filter((x) => x.id !== id) }));
   };
   const handleReceivePurchase = (poId: string) => {
-    setState((prev) => {
+    commitState((prev) => {
       const po = prev.purchases.find((x) => x.id === poId);
       if (!po || po.status === 'recu') return prev;
       const nextProducts = prev.products.map((p) => {
@@ -475,7 +646,7 @@ export default function App() {
     wallet: PaymentMethod,
     ref: string,
   ) => {
-    setState((prev) => {
+    commitState((prev) => {
       const po = prev.purchases.find((x) => x.id === poId);
       if (!po) return prev;
       return {
@@ -503,36 +674,36 @@ export default function App() {
 
   // --- Finance ---
   const handleAddTransaction = (tx: CashTransaction) => {
-    setState((prev) => ({ ...prev, transactions: [tx, ...prev.transactions] }));
+    commitState((prev) => ({ ...prev, transactions: [tx, ...prev.transactions] }));
   };
   const handleUpdateTransaction = (tx: CashTransaction) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       transactions: prev.transactions.map((t) => (t.id === tx.id ? tx : t)),
     }));
   };
   const handleDeleteTransaction = (id: string) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       transactions: prev.transactions.filter((t) => t.id !== id),
     }));
   };
   const handleAddManualDebt = (d: ManualDebt) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       manualDebts: [d, ...prev.manualDebts],
       updatedAt: new Date().toISOString(),
     }));
   };
   const handleUpdateManualDebt = (debt: ManualDebt) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       manualDebts: prev.manualDebts.map((d) => (d.id === debt.id ? debt : d)),
       updatedAt: new Date().toISOString(),
     }));
   };
   const handleSettleManualDebt = (debtId: string, amountAr: number, wallet: PaymentMethod) => {
-    setState((prev) => {
+    commitState((prev) => {
       const debt = prev.manualDebts.find((d) => d.id === debtId);
       if (!debt) return prev;
       return {
@@ -558,44 +729,53 @@ export default function App() {
     });
   };
   const handleDeleteManualDebt = (id: string) => {
-    setState((prev) => ({ ...prev, manualDebts: prev.manualDebts.filter((d) => d.id !== id) }));
+    commitState((prev) => ({ ...prev, manualDebts: prev.manualDebts.filter((d) => d.id !== id) }));
   };
 
   // --- Couriers & Zones ---
   const handleAddCourier = (c: Courier) => {
-    setState((prev) => ({ ...prev, couriers: [...prev.couriers, c] }));
+    commitState((prev) => ({ ...prev, couriers: [...prev.couriers, c] }));
   };
   const handleUpdateCourier = (c: Courier) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       couriers: prev.couriers.map((x) => (x.id === c.id ? c : x)),
     }));
   };
   const handleDeleteCourier = (id: string) => {
-    setState((prev) => ({ ...prev, couriers: prev.couriers.filter((x) => x.id !== id) }));
+    commitState((prev) => ({ ...prev, couriers: prev.couriers.filter((x) => x.id !== id) }));
   };
   const handleAddZone = (z: DeliveryZone) => {
-    setState((prev) => ({ ...prev, zones: [...prev.zones, z] }));
+    commitState((prev) => ({ ...prev, zones: [...prev.zones, z] }));
   };
   const handleUpdateZone = (z: DeliveryZone) => {
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       zones: prev.zones.map((x) => (x.id === z.id ? z : x)),
     }));
   };
   const handleDeleteZone = (id: string) => {
-    setState((prev) => ({ ...prev, zones: prev.zones.filter((x) => x.id !== id) }));
+    commitState((prev) => ({ ...prev, zones: prev.zones.filter((x) => x.id !== id) }));
   };
 
   const handleUpdateSettings = (settings: ShopSettings) => {
-    setState((prev) => ({ ...prev, settings, updatedAt: new Date().toISOString() }));
+    // Allow theme preference updates even in read-only mode
+    if (effectiveReadOnly && settings.theme !== state.settings.theme) {
+      setState((prev) => ({ ...prev, settings: { ...prev.settings, theme: settings.theme } }));
+      return;
+    }
+    commitState((prev) => ({ ...prev, settings, updatedAt: new Date().toISOString() }), false);
   };
   const handleImportState = (next: BiznakaState) => {
-    setState({ ...next, updatedAt: new Date().toISOString() });
+    commitState(() => ({ ...next, updatedAt: new Date().toISOString() }));
   };
   const handleLoadDemoData = () => {
+    if (effectiveReadOnly) {
+      blockReadOnly();
+      return;
+    }
     setSelectedOrderId(null);
-    setState((prev) => ({
+    commitState((prev) => ({
       ...INITIAL_STATE,
       settings: {
         ...INITIAL_STATE.settings,
@@ -605,11 +785,15 @@ export default function App() {
       },
       updatedAt: new Date().toISOString(),
     }));
-    notify('Données d’exemple Atelier Soa Tana chargées.');
+    notify('Données d’exemple Atelier Soa Tana chargées.', true);
   };
   const handleClearAllData = ({ resetCatalogConfig }: { resetCatalogConfig: boolean }) => {
+    if (effectiveReadOnly) {
+      blockReadOnly();
+      return;
+    }
     setSelectedOrderId(null);
-    setState((prev) => ({
+    commitState((prev) => ({
       ...prev,
       categories: resetCatalogConfig ? [] : prev.categories,
       zones: resetCatalogConfig ? [] : prev.zones,
@@ -623,7 +807,14 @@ export default function App() {
       manualDebts: [],
       updatedAt: new Date().toISOString(),
     }));
-    notify('Toutes les données métier ont été effacées. Vous démarrez à zéro.');
+    notify('Toutes les données métier ont été effacées (Annuler disponible).', true);
+  };
+
+  const handleLicenseSessionChange = (next: LicenseSession) => {
+    setLicenseSession(next);
+    if (isLicenseSessionActive(next)) {
+      setReadOnlyMode(false);
+    }
   };
 
   const openOrderInView = (order: Order | null) => {
@@ -636,6 +827,7 @@ export default function App() {
   };
 
   const activeNavMeta = NAV_ITEMS.find((n) => n.id === activeSection) || NAV_ITEMS[0];
+  const isSecondaryActive = !MOBILE_PRIMARY_NAV.some((item) => item.id === activeSection);
 
   if (isLocked) {
     return (
@@ -647,6 +839,29 @@ export default function App() {
           ownerAvatarUrl={ownerAvatar}
           onConfigChange={setSecurityConfig}
           onUnlock={() => setIsLocked(false)}
+        />
+        <OfflineIndicator />
+      </>
+    );
+  }
+
+  // Launch License Activation Gate (blocks full edit mode until active trial/license)
+  if (!licenseActive && !readOnlyMode) {
+    return (
+      <>
+        <LicenseGate
+          session={licenseSession}
+          shopName={state.settings.shopName}
+          isExpired={licenseExpired}
+          onActivated={(next) => {
+            setLicenseSession(next);
+            setReadOnlyMode(false);
+            notify('Licence activée avec succès.');
+          }}
+          onEnterReadOnly={() => {
+            setReadOnlyMode(true);
+            notify('Mode consultation & sauvegarde activé (lecture seule).');
+          }}
         />
         <OfflineIndicator />
       </>
@@ -721,7 +936,7 @@ export default function App() {
         </div>
       </aside>
 
-      {/* Mobile navigation drawer */}
+      {/* Mobile navigation drawer ("Plus") */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex bg-slate-950/40 backdrop-blur-[1px] no-print">
           <div className="w-72 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col">
@@ -771,7 +986,7 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4 sticky top-0 z-30 no-print">
+        <header className="h-14 lg:h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -788,7 +1003,33 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {!effectiveReadOnly && (undoStack.length > 0 || redoStack.length > 0) && (
+              <div className="flex items-center gap-1 border-r border-slate-200 pr-2 sm:pr-3">
+                <button
+                  type="button"
+                  disabled={undoStack.length === 0}
+                  onClick={handleUndo}
+                  title="Annuler la dernière modification"
+                  aria-label="Annuler la dernière modification"
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F4C3A] disabled:opacity-35 transition-colors"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Annuler</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={redoStack.length === 0}
+                  onClick={handleRedo}
+                  title="Rétablir la modification annulée"
+                  aria-label="Rétablir la modification annulée"
+                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F4C3A] disabled:opacity-35 transition-colors"
+                >
+                  <Redo2 className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline">Rétablir</span>
+                </button>
+              </div>
+            )}
             <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
               {state.settings.city} · MGA (Ar)
             </span>
@@ -814,12 +1055,42 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 w-full max-w-[1340px] mx-auto px-4 sm:px-8 py-8">
+        {/* Read-only expired / unactivated banner */}
+        {effectiveReadOnly && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 no-print">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <p className="leading-snug">
+                <strong>
+                  {licenseSession.revoked
+                    ? 'Licence révoquée'
+                    : licenseExpired
+                      ? 'Licence expirée'
+                      : 'Licence non activée'}
+                </strong>{' '}
+                — Mode consultation & sauvegarde uniquement (exports CSV et JSON autorisés).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setReadOnlyMode(false)}
+              className="px-3 py-1.5 bg-amber-600 text-white font-medium rounded-lg hover:bg-amber-700 whitespace-nowrap shrink-0"
+            >
+              Activer une licence
+            </button>
+          </div>
+        )}
+
+        <main className="flex-1 w-full max-w-[1340px] mx-auto px-4 sm:px-8 py-4 sm:py-8 pb-20 lg:pb-8">
           {activeSection === 'dashboard' && (
             <DashboardView
               state={state}
               onJump={handleDashboardJump}
               onOpenNewOrder={() => {
+                if (effectiveReadOnly) {
+                  blockReadOnly();
+                  return;
+                }
                 setActiveSection('orders');
                 setNewOrderOpen(true);
               }}
@@ -841,6 +1112,9 @@ export default function App() {
               onAddOrder={handleAddOrder}
               onUpdateOrder={handleUpdateOrder}
               onDeleteOrder={handleDeleteOrder}
+              onSettleOrderPayment={handleSettleOrderPayment}
+              onAddCustomer={handleAddCustomer}
+              onAddCourier={handleAddCourier}
               onNotify={notify}
             />
           )}
@@ -855,6 +1129,7 @@ export default function App() {
               onAddCategory={handleAddCategory}
               onUpdateCategory={handleUpdateCategory}
               onDeleteCategory={handleDeleteCategory}
+              onAddSupplier={handleAddSupplier}
               onNotify={notify}
             />
           )}
@@ -866,6 +1141,10 @@ export default function App() {
               onDeleteCustomer={handleDeleteCustomer}
               onSelectOrder={openOrderInView}
               onCreateOrderForCustomer={(c) => {
+                if (effectiveReadOnly) {
+                  blockReadOnly();
+                  return;
+                }
                 setPrefillCustomer({
                   name: c.name,
                   phone: c.phone,
@@ -937,12 +1216,14 @@ export default function App() {
             <SettingsCloudView
               state={state}
               securityConfig={securityConfig}
+              licenseSession={licenseSession}
               onSecurityConfigChange={setSecurityConfig}
               onLockNow={() => setIsLocked(true)}
               onUpdateSettings={handleUpdateSettings}
               onImportState={handleImportState}
               onLoadDemoData={handleLoadDemoData}
               onClearAllData={handleClearAllData}
+              onLicenseSessionChange={handleLicenseSessionChange}
               onNotify={notify}
             />
           )}
@@ -950,14 +1231,65 @@ export default function App() {
         </main>
       </div>
 
+      {/* Fixed Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Navigation principale"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white border-t border-slate-200 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-0.5 no-print"
+      >
+        {MOBILE_PRIMARY_NAV.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleNavigate(item.id)}
+              className={`relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${
+                isActive ? 'text-[#0F4C3A] bg-[#ECF4F1]/70' : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Icon className="w-[18px] h-[18px]" />
+              <span className="truncate max-w-full px-1">{item.label}</span>
+              {item.id === 'orders' && pendingOrdersCount > 0 && (
+                <span className="absolute top-0.5 right-2.5 min-w-[15px] h-3.5 px-1 rounded-full bg-[#0F4C3A] text-white text-[9px] font-mono flex items-center justify-center">
+                  {pendingOrdersCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${
+            isSecondaryActive || mobileMenuOpen
+              ? 'text-[#0F4C3A] bg-[#ECF4F1]/70'
+              : 'text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <MoreHorizontal className="w-[18px] h-[18px]" />
+          <span>Plus</span>
+        </button>
+      </nav>
+
       <OfflineIndicator />
 
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-lg shadow-lg max-w-sm no-print"
+          className="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-lg shadow-lg sm:max-w-sm flex items-center justify-between gap-3 no-print"
         >
-          {toast}
+          <span className="leading-snug">{toast.message}</span>
+          {toast.canUndo && undoStack.length > 0 && !effectiveReadOnly && (
+            <button
+              type="button"
+              onClick={handleUndo}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white font-semibold shrink-0 whitespace-nowrap"
+            >
+              <Undo2 className="w-3 h-3" />
+              Annuler
+            </button>
+          )}
         </div>
       )}
     </div>

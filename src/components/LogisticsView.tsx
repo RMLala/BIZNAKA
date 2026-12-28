@@ -51,6 +51,7 @@ export function LogisticsView({
 }: LogisticsViewProps) {
   const [tab, setTab] = useState<'livreurs' | 'paiements' | 'livraisons' | 'tarifs'>(initialTab);
   const [period, setPeriod] = useState<PeriodFilterValue>(DEFAULT_PERIOD);
+  const [cashToReturnOnly, setCashToReturnOnly] = useState(false);
 
   // Courier modal
   const [courierModal, setCourierModal] = useState(false);
@@ -110,6 +111,10 @@ export function LogisticsView({
   }, [state.couriers, scopedOrders]);
 
   const totalCashWithCouriers = courierStats.reduce((s, x) => s + x.codAmount, 0);
+  const couriersWithCodCount = courierStats.filter((x) => x.codAmount > 0).length;
+  const displayedCourierStats = cashToReturnOnly
+    ? courierStats.filter((x) => x.codAmount > 0)
+    : courierStats;
 
   const activeDeliveries = useMemo(
     () =>
@@ -123,6 +128,10 @@ export function LogisticsView({
     () => scopedOrders.filter((o) => o.status !== 'annulee' && getOrderRemaining(o) > 0),
     [scopedOrders],
   );
+  const codPendingPaymentsCount = pendingPayments.filter((o) => !o.courierSettled).length;
+  const displayedPendingPayments = cashToReturnOnly
+    ? pendingPayments.filter((o) => !o.courierSettled)
+    : pendingPayments;
 
   const openNewCourier = () => {
     setEditingCourier(null);
@@ -270,12 +279,28 @@ export function LogisticsView({
       {tab === 'livreurs' && (
         <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <p className="text-sm text-slate-600 tabular-nums">
-              Total espèces / restes à reverser par les livreurs :{' '}
-              <strong className="font-mono text-amber-700">
-                {formatAr(totalCashWithCouriers)}
-              </strong>
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-slate-600 tabular-nums">
+                Total espèces / restes à reverser par les livreurs :{' '}
+                <strong className="font-mono text-amber-700">
+                  {formatAr(totalCashWithCouriers)}
+                </strong>
+              </p>
+              <button
+                type="button"
+                onClick={() => setCashToReturnOnly((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  cashToReturnOnly
+                    ? 'border-amber-600 bg-amber-50 text-amber-800'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Cash à reverser uniquement
+                <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                  {couriersWithCodCount}
+                </span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={openNewCourier}
@@ -287,7 +312,7 @@ export function LogisticsView({
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {courierStats.map(({ courier, active, delivered, codOrders, codAmount, feesEarned }) => (
+            {displayedCourierStats.map(({ courier, active, delivered, codOrders, codAmount, feesEarned }) => (
               <div
                 key={courier.id}
                 className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
@@ -385,23 +410,30 @@ export function LogisticsView({
                 )}
               </div>
             ))}
+            {displayedCourierStats.length === 0 && (
+              <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+                Aucun livreur n’a de cash à reverser sur la période sélectionnée.
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {tab === 'paiements' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+          <div className="border border-slate-200 rounded-xl grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border-color)] overflow-hidden">
             {(['mvola', 'orange_money', 'airtel_money', 'cash_livraison'] as PaymentMethod[]).map(
               (method) => {
                 const s = paymentSummary[method];
                 return (
-                  <div key={method} className="p-5">
-                    <p className="text-xs text-slate-500">{PAYMENT_METHOD_LABELS[method]}</p>
-                    <p className="mt-2 text-xl font-bold font-mono text-slate-900 tabular-nums">
+                  <div key={method} className="bg-white p-3.5 sm:p-5">
+                    <p className="text-[11px] sm:text-xs text-slate-500 truncate">
+                      {PAYMENT_METHOD_LABELS[method]}
+                    </p>
+                    <p className="mt-1 sm:mt-2 text-base sm:text-xl font-bold font-mono text-slate-900 tabular-nums">
                       {formatAr(s.verified)}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                    <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
                       Reste : <span className="font-mono text-amber-700">{formatAr(s.pending)}</span>
                     </p>
                   </div>
@@ -411,10 +443,24 @@ export function LogisticsView({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200">
+            <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
-                Paiements à solder ({pendingPayments.length})
+                Paiements à solder ({displayedPendingPayments.length})
               </h2>
+              <button
+                type="button"
+                onClick={() => setCashToReturnOnly((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                  cashToReturnOnly
+                    ? 'border-amber-600 bg-amber-50 text-amber-800'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                Cash à reverser uniquement
+                <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+                  {codPendingPaymentsCount}
+                </span>
+              </button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
@@ -429,7 +475,7 @@ export function LogisticsView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {pendingPayments.map((o) => (
+                  {displayedPendingPayments.map((o) => (
                     <tr key={o.id} className="hover:bg-slate-50">
                       <td className="py-3.5 px-6 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
                         {o.reference}
@@ -469,10 +515,12 @@ export function LogisticsView({
                       </td>
                     </tr>
                   ))}
-                  {pendingPayments.length === 0 && (
+                  {displayedPendingPayments.length === 0 && (
                     <tr>
                       <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
-                        Tous les paiements actifs sont soldés.
+                        {cashToReturnOnly
+                          ? 'Aucun cash livreur à reverser sur cette période.'
+                          : 'Tous les paiements actifs sont soldés.'}
                       </td>
                     </tr>
                   )}

@@ -27,39 +27,39 @@ interface GuideArticle {
 const QUICK_START: QuickStartStep[] = [
   {
     step: '01',
-    title: 'Configurer votre boutique & sécurité',
-    detail: 'Renseignez nom, ville, numéros MVola / Orange / Airtel, photo propriétaire, thème et code PIN à 4 chiffres.',
+    title: 'Configurer boutique, thème & licence',
+    detail: 'Activez votre essai 7 jours ou clé licence, puis réglez nom, MVola / Orange / Airtel, l’un des 4 thèmes et le code PIN.',
     section: 'settings',
     cta: 'Ouvrir Paramètres',
   },
   {
     step: '02',
-    title: 'Créer vos catégories & articles',
-    detail: 'Ajoutez vos produits avec prix détail, prix de gros, coût d’achat et photo (compression auto ~20–55 Ko).',
+    title: 'Créer catégories, fournisseurs & articles',
+    detail: 'Ajoutez vos articles (prix détail, gros, coût, photo compressée) et créez directement une catégorie ou un fournisseur.',
     section: 'products',
     cta: 'Ouvrir Catalogue',
   },
   {
     step: '03',
-    title: 'Paramétrer vos livreurs & tarifs zones',
-    detail: 'Enregistrez vos motards Antananarivo, coopératives taxi-brousse et frais par zone.',
+    title: 'Paramétrer livreurs & zones',
+    detail: 'Enregistrez motards Antananarivo, coopératives taxi-brousse et tarifs par zone pour suivre le cash à reverser.',
     section: 'logistics',
     cta: 'Ouvrir Livreurs',
   },
   {
     step: '04',
-    title: 'Enregistrer votre première vente',
-    detail: 'Choisissez Vente directe / Boutique ou réseau social, mode Détail ou Gros, paiement et acompte.',
+    title: 'Saisir une vente & imprimer le reçu',
+    detail: 'Boutique directe ou réseau social, Détail/Gros, création rapide client/livreur, acompte, solde et reçu imprimable ou HTML.',
     section: 'orders',
     cta: 'Ouvrir Commandes',
   },
 ];
 
 const DAILY_ROUTINE: string[] = [
-  'Matin : vérifiez le tableau de bord (alertes stock, livraisons du jour, arrivages en transit).',
-  'Journée : saisissez chaque vente (boutique, Facebook Live, WhatsApp, Instagram, TikTok) avec son mode de paiement.',
-  'Après-midi : confirmez les acomptes Mobile Money et assignez les commandes prêtes à vos livreurs.',
-  'Soir : encaissez les reversements d’espèces des motards, notez vos dépenses (pub, sacs, loyer) et lancez une sauvegarde.',
+  'Matin : consultez le tableau de bord (CA, marge brute, alertes stock, arrivages Chine) et la barre mobile en bas sur téléphone.',
+  'Journée : saisissez chaque vente, encaissez un acompte ou le solde complet, puis imprimez ou partagez le reçu.',
+  'Erreur de saisie ? Utilisez « Annuler / Rétablir » en haut ou « Restaurer » sur une commande annulée.',
+  'Soir : activez « Cash à reverser uniquement » chez les livreurs pour encaisser les motards, puis sauvegardez (Cloud ou JSON).',
 ];
 
 const ARTICLES: GuideArticle[] = [
@@ -67,26 +67,25 @@ const ARTICLES: GuideArticle[] = [
     id: 'g1',
     section: 'orders',
     sectionLabel: 'Aller aux Commandes',
-    title: 'Ventes directes & sociales (Détail / Gros)',
-    summary: 'Du premier message client ou passage boutique jusqu’à la facture imprimable.',
+    title: 'Ventes, solde, reçus imprimables & annulation',
+    summary: 'Création rapide liée, encaissement du solde, reçu PDF/HTML et restauration.',
     steps: [
-      'Cliquez sur « Nouvelle commande » puis choisissez le canal (Vente directe / Boutique, Facebook Live, WhatsApp, Instagram ou TikTok).',
-      'Basculez entre « Détail » et « Gros » : le prix de gros enregistré sur l’article s’applique automatiquement.',
-      'Ajoutez un acompte partiel si besoin : le solde bascule automatiquement dans Trésorerie → Créances.',
-      'Utilisez le bouton « Modifier » pour corriger n’importe quelle commande (articles, prix unitaires, remise, date, statut, livreur).',
-      'Copiez en 1 clic le récapitulatif client (Messenger/WhatsApp) ou la fiche livreur.',
+      'Dans « Nouvelle vente », sélectionnez ou créez directement un nouveau client (« + Nouveau client ») ou un livreur (« + Nouveau livreur »).',
+      'Basculez entre Détail et Gros, saisissez un acompte partiel si besoin, puis réglez le reste plus tard via « Encaisser le solde » / « Tout solder ».',
+      'Cliquez sur « Imprimer reçu » pour ouvrir l’aperçu : lancez l’impression PDF, téléchargez le reçu (.html) sur Android ou partagez-le en 1 clic.',
+      'En cas d’erreur, utilisez « Annuler / Rétablir » dans la barre du haut ou « Restaurer » dans la fiche d’une commande annulée (stock recalculé automatiquement).',
     ],
   },
   {
     id: 'g2',
     section: 'products',
     sectionLabel: 'Aller au Catalogue',
-    title: 'Catalogue, stock & catégories personnalisées',
-    summary: 'Gardez vos marges claires et vos photos légères même hors-ligne.',
+    title: 'Catalogue, stock & création rapide',
+    summary: 'Liez articles, catégories et fournisseurs sans changer d’écran.',
     steps: [
-      'Cliquez sur « Gérer catégories » pour créer, renommer ou supprimer vos familles d’articles.',
-      'Pour chaque article, saisissez coût d’achat, prix détail, prix de gros, quantité min. de gros et seuil d’alerte stock.',
-      'Importez une photo : elle est automatiquement redimensionnée et compressée (~20–55 Ko).',
+      'Depuis la fiche d’un article, cliquez sur « + Nouvelle catégorie » ou « + Nouveau fournisseur » pour enrichir vos listes instantanément.',
+      'Saisissez coût d’achat, prix détail, prix de gros, quantité min. de gros et seuil d’alerte stock.',
+      'Importez une photo : elle est redimensionnée et compressée (~20–55 Ko) pour fonctionner vite même hors-ligne.',
     ],
   },
   {
@@ -94,11 +93,10 @@ const ARTICLES: GuideArticle[] = [
     section: 'suppliers',
     sectionLabel: 'Aller aux Fournisseurs',
     title: 'Fournisseurs locaux & import Chine',
-    summary: 'Calculez le coût de revient unitaire réel en Ariary (taux CNY/USD + fret + douane).',
+    summary: 'Calculez le coût de revient unitaire réel en Ariary (CNY/USD + fret + douane).',
     steps: [
       'Ajoutez vos fournisseurs locaux (MGA) ou chinois (CNY/USD) avec leurs contacts WeChat/WhatsApp.',
-      'Créez un « Nouvel arrivage » et saisissez prix devise, taux de change, cargo, douane et acompte payé.',
-      'À tout moment, cliquez sur « Modifier » pour ajuster un arrivage ou mettre à jour son suivi.',
+      'Créez un « Nouvel arrivage » (prix devise, taux de change, cargo, douane, acompte) et modifiez-le à tout moment.',
       'À la réception du colis, cliquez sur « Réceptionner en stock » : quantités et coûts de revient sont mis à jour automatiquement.',
     ],
   },
@@ -110,47 +108,45 @@ const ARTICLES: GuideArticle[] = [
     summary: 'Pilotez MVola, Orange Money, Airtel Money, Espèces, Banque et votre résultat net.',
     steps: [
       'Consultez vos soldes réels par portefeuille et filtrez le journal par période, compte ou sens.',
-      'Cliquez sur une écriture pour la modifier ou la supprimer ; ajoutez vos dépenses (pub, emballage, loyer, salaires, livreurs).',
-      'Dans « Créances » et « Dettes », créez, modifiez ou soldez vos échéances manuelles et commandes à crédit.',
-      'Exportez votre journal comptable en CSV compatible Excel.',
+      'Ajoutez, modifiez ou supprimez vos écritures (pub, emballage, loyer, salaires, livreurs) — avec « Annuler / Rétablir » en sécurité.',
+      'Dans « Créances » et « Dettes », encaissez les soldes clients ou réglez vos échéances fournisseurs et exportez en CSV.',
     ],
   },
   {
     id: 'g5',
     section: 'logistics',
     sectionLabel: 'Aller aux Livreurs',
-    title: 'Livreurs, tournées & reversements espèces',
-    summary: 'Suivez exactement le cash détenu par chaque motard ou coopérative province.',
+    title: 'Livreurs, tournées & filtre Cash à reverser',
+    summary: 'Repérez immédiatement l’argent détenu par chaque motard ou taxi-brousse.',
     steps: [
-      'Ajoutez vos livreurs (motard Tana, coursier interne, taxi-brousse) et personnalisez la grille tarifaire des zones.',
-      'Le compteur « Cash à reverser » totalise automatiquement les commandes non soldées confiées à chaque livreur.',
-      'Lorsque le livreur remet l’argent, cliquez sur « Reverser » : la commande est soldée et l’entrée est inscrite en caisse.',
+      'Activez « Cash à reverser uniquement » dans Livreurs ou dans Paiements pour n’afficher que les montants non encore reversés en caisse.',
+      'Cliquez sur « Reverser » ou « Encaisser » dès que le livreur remet l’argent : la commande est soldée et inscrite en caisse.',
+      'Personnalisez librement votre grille tarifaire des zones (Tana centre, périphérie, provinces).',
     ],
   },
   {
     id: 'g6',
     section: 'settings',
     sectionLabel: 'Aller aux Paramètres',
-    title: 'Sécurité, sauvegardes Cloud & Copie locale',
-    summary: 'Protégez votre caisse et sécurisez vos données sur votre appareil et Cloudflare.',
+    title: 'Licence, Thèmes, PIN & Sauvegardes Cloud',
+    summary: 'Essai 7 jours, mode lecture seule après expiration, 4 thèmes et backup D1/R2.',
     steps: [
-      'Activez le code PIN à 4 chiffres (et la biométrie si votre appareil est compatible) et réglez le verrouillage automatique.',
-      'Personnalisez votre photo propriétaire compressée et choisissez l’un des 4 thèmes premium.',
-      'Comparez l’état « Cloud vs Copie locale » : utilisez D1 allégé pour synchroniser rapidement, et R2 pour archiver avec toutes les photos.',
-      'Cliquez régulièrement sur « Télécharger backup » pour conserver une copie JSON complète dans le dossier Téléchargements.',
+      'Activez l’essai 7 jours ou votre clé licence dès l’ouverture. Si la licence expire, vos données locales restent intactes et consultables avec export CSV/JSON en lecture seule.',
+      'Choisissez votre thème (Émeraude, Obsidienne nuit, Bleu Indigo, Terracotta) et configurez votre code PIN à 4 chiffres.',
+      'Synchronisez rapidement avec Cloudflare D1 allégé ou archivez avec photos sur R2, et téléchargez régulièrement un backup JSON.',
     ],
   },
   {
     id: 'g7',
     section: 'assistant',
     sectionLabel: 'Ouvrir Assistant IA',
-    title: 'Assistant IA : 3 messages par jour inclus',
-    summary: 'Analysez vos ventes, rédigez vos posts Facebook Live et relances MVola.',
+    title: 'Assistant IA : 3 msg/jour ou clé Google AI Studio',
+    summary: 'Utilisez le quota inclus ou branchez votre clé API personnelle gratuite en 2 minutes.',
     steps: [
-      'Chaque boutique bénéficie de 3 messages inclus par jour avec Gemini 3.5 Flash Lite (compteur synchronisé sur Cloudflare D1, remis à zéro à 00h00 heure de Madagascar).',
-      'Cochez « Inclure le résumé chiffré de ma boutique » pour obtenir des réponses basées sur vos vrais chiffres (sans transmettre les numéros personnels des clients).',
-      'Utilisez le bouton « Copier » sur chaque réponse pour la coller directement sur WhatsApp, Messenger ou Facebook.',
-      'Au-delà des 3 messages, utilisez « Copier le résumé + question » pour continuer gratuitement dans Gemini ou ChatGPT.',
+      'Chaque appareil dispose par défaut de 3 messages inclus par jour avec Gemini 3.5 Flash Lite (compteur réinitialisé à 00h00 heure de Madagascar).',
+      'Pour ne plus être limité à 3 messages, ouvrez « Guide & clé » dans Assistant IA, cliquez sur le lien direct Google AI Studio (aistudio.google.com/apikey), connectez-vous avec Gmail, créez une clé (AQ.... ou AIza...) et collez-la.',
+      'Cochez « Inclure le résumé chiffré de ma boutique » pour des conseils basés sur vos vrais chiffres (sans numéros personnels des clients).',
+      'Copiez les réponses en 1 clic pour WhatsApp / Facebook, ou utilisez « Copier le résumé + question ».',
     ],
   },
 ];
@@ -170,7 +166,7 @@ export function GuideView({ onNavigate }: GuideViewProps) {
   }, [search]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6 sm:space-y-8">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">

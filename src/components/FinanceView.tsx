@@ -408,54 +408,56 @@ export function FinanceView({
       </div>
 
       {/* Clickable KPI strip */}
-      <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
+      <div className="border border-slate-200 rounded-xl grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border-color)] overflow-hidden">
         <button
           type="button"
           onClick={() => setTab('journal')}
-          className="p-5 text-left hover:bg-slate-50 transition-colors"
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
         >
-          <p className="text-xs text-slate-500">Trésorerie disponible</p>
-          <p className="mt-2 text-2xl font-bold font-mono text-slate-900 tabular-nums">
+          <p className="text-[11px] sm:text-xs text-slate-500">Trésorerie disponible</p>
+          <p className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {formatAr(totalCash)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">5 comptes cumulés</p>
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500">5 comptes cumulés</p>
         </button>
         <button
           type="button"
           onClick={() => setTab('creances')}
-          className="p-5 text-left hover:bg-slate-50 transition-colors"
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
         >
-          <p className="text-xs text-slate-500">Créances à encaisser</p>
-          <p className="mt-2 text-2xl font-bold font-mono text-[#0F4C3A] tabular-nums">
+          <p className="text-[11px] sm:text-xs text-slate-500">Créances à encaisser</p>
+          <p className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono text-[#0F4C3A] tabular-nums">
             {formatAr(totalReceivables)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
             {orderReceivables.length + manualReceivables.length} dossier(s)
           </p>
         </button>
         <button
           type="button"
           onClick={() => setTab('dettes')}
-          className="p-5 text-left hover:bg-slate-50 transition-colors"
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
         >
-          <p className="text-xs text-slate-500">Dettes à régler</p>
-          <p className="mt-2 text-2xl font-bold font-mono text-amber-700 tabular-nums">
+          <p className="text-[11px] sm:text-xs text-slate-500">Dettes à régler</p>
+          <p className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono text-amber-700 tabular-nums">
             {formatAr(totalDebts)}
           </p>
-          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
             {purchaseDebts.length + manualPayables.length} échéance(s)
           </p>
         </button>
-        <div className="p-5">
-          <p className="text-xs text-slate-500">Position nette estimée</p>
+        <div className="bg-white p-3.5 sm:p-5">
+          <p className="text-[11px] sm:text-xs text-slate-500">Position nette estimée</p>
           <p
-            className={`mt-2 text-2xl font-bold font-mono tabular-nums ${
+            className={`mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono tabular-nums ${
               netPosition >= 0 ? 'text-slate-900' : 'text-rose-700'
             }`}
           >
             {formatAr(netPosition)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Dispo + créances − dettes</p>
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate">
+            Dispo + créances − dettes
+          </p>
         </div>
       </div>
 
