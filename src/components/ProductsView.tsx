@@ -1,77 +1,137 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Copy,
+  Download,
+  ImagePlus,
   Minus,
   Package,
   Plus,
   Search,
+  Tag,
   Trash2,
   X,
 } from 'lucide-react';
-import type { BiznakaState, Product, SocialChannel } from '../types/biznaka';
-import { CHANNEL_LABELS, buildSocialCaption, formatAr } from '../lib/format';
+import type { BiznakaState, Product, ProductCategory, SocialChannel } from '../types/biznaka';
+import { CHANNEL_LABELS, buildSocialCaption, exportToCsv, formatAr } from '../lib/format';
+import { compressProductImage } from '../lib/image';
 
 interface ProductsViewProps {
   state: BiznakaState;
+  initialLowStockOnly?: boolean;
   onAddProduct: (product: Product) => void;
   onUpdateProduct: (product: Product) => void;
   onDeleteProduct: (productId: string) => void;
+  onAddCategory: (cat: ProductCategory) => void;
+  onUpdateCategory: (cat: ProductCategory) => void;
+  onDeleteCategory: (catId: string) => void;
   onNotify: (msg: string) => void;
 }
 
 export function ProductsView({
   state,
+  initialLowStockOnly = false,
   onAddProduct,
   onUpdateProduct,
   onDeleteProduct,
+  onAddCategory,
+  onUpdateCategory,
+  onDeleteCategory,
   onNotify,
 }: ProductsViewProps) {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('toutes');
+  const [supplierFilter, setSupplierFilter] = useState('tous');
+  const [lowStockOnly, setLowStockOnly] = useState(initialLowStockOnly);
+  const [sortBy, setSortBy] = useState<'name' | 'price' | 'stock' | 'margin'>('name');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+
   const [editing, setEditing] = useState<Product | null>(null);
   const [creating, setCreating] = useState(false);
+
+  // Category manager modal
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [newCatDesc, setNewCatDesc] = useState('');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
 
   // Form fields
   const [name, setName] = useState('');
   const [sku, setSku] = useState('');
-  const [category, setCategory] = useState('Maroquinerie');
+  const [category, setCategory] = useState(state.categories[0]?.name || 'Général');
   const [variant, setVariant] = useState('');
+  const [supplierId, setSupplierId] = useState('');
   const [costAr, setCostAr] = useState(30000);
   const [priceAr, setPriceAr] = useState(65000);
+  const [wholesalePriceAr, setWholesalePriceAr] = useState<number>(0);
+  const [wholesaleMinQty, setWholesaleMinQty] = useState<number>(5);
   const [stock, setStock] = useState(10);
   const [minStock, setMinStock] = useState(4);
   const [description, setDescription] = useState('');
+  const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
+  const [imageInfo, setImageInfo] = useState<string | null>(null);
+  const [imageSizeKb, setImageSizeKb] = useState<number | undefined>(undefined);
+  const [compressing, setCompressing] = useState(false);
+  const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const categories = useMemo(() => {
-    const set = new Set(state.products.map((p) => p.category));
-    return ['toutes', ...Array.from(set)];
-  }, [state.products]);
+  const categoryNames = useMemo(() => {
+    const set = new Set<string>(state.categories.map((c) => c.name));
+    state.products.forEach((p) => set.add(p.category));
+    return Array.from(set);
+  }, [state.categories, state.products]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return state.products.filter((p) => {
-      if (categoryFilter !== 'toutes' && p.category !== categoryFilter) return false;
-      if (!q) return true;
-      return (
-        p.name.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.category.toLowerCase().includes(q)
-      );
-    });
-  }, [state.products, search, categoryFilter]);
+    return state.products
+      .filter((p) => {
+        if (categoryFilter !== 'toutes' && p.category !== categoryFilter) return false;
+        if (supplierFilter !== 'tous' && p.supplierId !== supplierFilter) return false;
+        if (lowStockOnly && p.stock > p.minStock) return false;
+        if (!q) return true;
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.sku.toLowerCase().includes(q) ||
+          p.category.toLowerCase().includes(q) ||
+          p.variant.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => {
+        let cmp = 0;
+        if (sortBy === 'name') cmp = a.name.localeCompare(b.name);
+        else if (sortBy === 'price') cmp = a.priceAr - b.priceAr;
+        else if (sortBy === 'stock') cmp = a.stock - b.stock;
+        else cmp = (a.priceAr - a.costAr) - (b.priceAr - b.costAr);
+        return sortDir === 'asc' ? cmp : -cmp;
+      });
+  }, [state.products, search, categoryFilter, supplierFilter, lowStockOnly, sortBy, sortDir]);
+
+  const toggleSort = (col: 'name' | 'price' | 'stock' | 'margin') => {
+    if (sortBy === col) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortBy(col);
+      setSortDir(col === 'name' ? 'asc' : 'desc');
+    }
+  };
 
   const openCreate = () => {
     setEditing(null);
     setName('');
     setSku(`BZ-NEW-${state.products.length + 1}`);
-    setCategory('Mode');
+    setCategory(state.categories[0]?.name || 'Général');
     setVariant('Standard');
+    setSupplierId(state.suppliers[0]?.id || '');
     setCostAr(30000);
     setPriceAr(65000);
+    setWholesalePriceAr(0);
+    setWholesaleMinQty(5);
     setStock(10);
     setMinStock(4);
     setDescription('');
+    setImageUrl(undefined);
+    setImageInfo(null);
+    setImageSizeKb(undefined);
     setCreating(true);
   };
 
@@ -81,12 +141,38 @@ export function ProductsView({
     setSku(p.sku);
     setCategory(p.category);
     setVariant(p.variant);
+    setSupplierId(p.supplierId || '');
     setCostAr(p.costAr);
     setPriceAr(p.priceAr);
+    setWholesalePriceAr(p.wholesalePriceAr || 0);
+    setWholesaleMinQty(p.wholesaleMinQty || 5);
     setStock(p.stock);
     setMinStock(p.minStock);
     setDescription(p.description);
+    setImageUrl(p.imageUrl);
+    setImageSizeKb(p.imageSizeKb);
+    setImageInfo(p.imageSizeKb ? `Compressée : ${p.imageSizeKb} Ko` : null);
     setCreating(true);
+  };
+
+  const handleImagePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCompressing(true);
+    try {
+      const result = await compressProductImage(file, 520, 0.68);
+      setImageUrl(result.dataUrl);
+      setImageSizeKb(result.compressedKb);
+      setImageInfo(
+        `${result.originalKb} Ko → ${result.compressedKb} Ko (${result.width}×${result.height}px)`,
+      );
+      onNotify(`Image compressée (${result.compressedKb} Ko).`);
+    } catch {
+      onNotify('Impossible de compresser cette image.');
+    } finally {
+      setCompressing(false);
+      e.target.value = '';
+    }
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -99,10 +185,15 @@ export function ProductsView({
         sku: sku.trim(),
         category: category.trim(),
         variant: variant.trim(),
+        supplierId: supplierId || undefined,
         costAr: Number(costAr) || 0,
         priceAr: Number(priceAr) || 0,
+        wholesalePriceAr: Number(wholesalePriceAr) > 0 ? Number(wholesalePriceAr) : undefined,
+        wholesaleMinQty: Number(wholesaleMinQty) > 0 ? Number(wholesaleMinQty) : 5,
         stock: Math.max(0, Number(stock) || 0),
         minStock: Math.max(0, Number(minStock) || 0),
+        imageUrl,
+        imageSizeKb,
         description: description.trim(),
       });
       onNotify('Produit mis à jour.');
@@ -113,10 +204,15 @@ export function ProductsView({
         name: name.trim(),
         category: category.trim() || 'Général',
         variant: variant.trim(),
+        supplierId: supplierId || undefined,
         costAr: Number(costAr) || 0,
         priceAr: Number(priceAr) || 0,
+        wholesalePriceAr: Number(wholesalePriceAr) > 0 ? Number(wholesalePriceAr) : undefined,
+        wholesaleMinQty: Number(wholesaleMinQty) > 0 ? Number(wholesaleMinQty) : 5,
         stock: Math.max(0, Number(stock) || 0),
         minStock: Math.max(0, Number(minStock) || 0),
+        imageUrl,
+        imageSizeKb,
         channels: ['facebook', 'whatsapp', 'instagram'] as SocialChannel[],
         active: true,
         description: description.trim(),
@@ -125,6 +221,28 @@ export function ProductsView({
       onNotify('Produit ajouté au catalogue.');
     }
     setCreating(false);
+  };
+
+  const handleSaveCategory = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCatName.trim()) return;
+    if (editingCatId) {
+      const existing = state.categories.find((c) => c.id === editingCatId);
+      if (existing) {
+        onUpdateCategory({ ...existing, name: newCatName.trim(), description: newCatDesc.trim() });
+        onNotify('Catégorie modifiée.');
+      }
+    } else {
+      onAddCategory({
+        id: `cat-${Date.now()}`,
+        name: newCatName.trim(),
+        description: newCatDesc.trim(),
+      });
+      onNotify('Catégorie ajoutée.');
+    }
+    setNewCatName('');
+    setNewCatDesc('');
+    setEditingCatId(null);
   };
 
   const handleCopyCaption = async (p: Product) => {
@@ -136,56 +254,73 @@ export function ProductsView({
     }
   };
 
+  const handleExportCsv = () => {
+    exportToCsv(
+      `biznaka-catalogue-${new Date().toISOString().slice(0, 10)}.csv`,
+      ['SKU', 'Produit', 'Catégorie', 'Variante', 'Coût (Ar)', 'Prix (Ar)', 'Marge (Ar)', 'Stock'],
+      filtered.map((p) => [
+        p.sku,
+        p.name,
+        p.category,
+        p.variant,
+        p.costAr,
+        p.priceAr,
+        p.priceAr - p.costAr,
+        p.stock,
+      ]),
+    );
+    onNotify('Catalogue exporté en CSV.');
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Catalogue & stock</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Suivez vos marges en Ariary, vos stocks critiques et vos légendes prêtes à publier.
+            Photos compressées automatiquement, catégories personnalisables, fournisseurs et marges en Ariary.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={openCreate}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          <Plus className="w-4 h-4" />
-          Ajouter un produit
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setCatModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Tag className="w-3.5 h-3.5" />
+            Catégories ({state.categories.length})
+          </button>
+          <button
+            type="button"
+            onClick={openCreate}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            Ajouter un produit
+          </button>
+        </div>
       </div>
 
-      {/* Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setCategoryFilter(cat)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 capitalize ${
-                categoryFilter === cat
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {cat === 'toutes' ? 'Toutes' : cat}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex items-center gap-2.5">
-          <div className="relative flex-1 sm:flex-initial">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Nom ou SKU..."
-              className="pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg w-full sm:w-56 focus:outline-none focus:border-[#0F4C3A]"
-            />
+      {/* Filters & Sorting */}
+      <div className="space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
+            {['toutes', ...categoryNames].map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setCategoryFilter(cat)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  categoryFilter === cat
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {cat === 'toutes' ? 'Toutes' : cat}
+              </button>
+            ))}
           </div>
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
@@ -206,6 +341,65 @@ export function ProductsView({
             </button>
           </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative flex-1 min-w-[200px] max-w-xs">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Nom, SKU, variante..."
+              className="pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg w-full focus:outline-none focus:border-[#0F4C3A]"
+            />
+          </div>
+          <select
+            value={supplierFilter}
+            onChange={(e) => setSupplierFilter(e.target.value)}
+            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+          >
+            <option value="tous">Tous fournisseurs</option>
+            {state.suppliers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={`${sortBy}:${sortDir}`}
+            onChange={(e) => {
+              const [col, dir] = e.target.value.split(':') as [typeof sortBy, typeof sortDir];
+              setSortBy(col);
+              setSortDir(dir);
+            }}
+            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+          >
+            <option value="name:asc">Tri : Nom (A–Z)</option>
+            <option value="price:desc">Tri : Prix décroissant</option>
+            <option value="price:asc">Tri : Prix croissant</option>
+            <option value="margin:desc">Tri : Meilleure marge</option>
+            <option value="stock:asc">Tri : Stock le plus bas</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setLowStockOnly((v) => !v)}
+            className={`px-3 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+              lowStockOnly
+                ? 'border-amber-600 bg-amber-50 text-amber-800'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            Stock critique uniquement
+          </button>
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 hover:text-[#0F4C3A] ml-auto"
+          >
+            <Download className="w-3.5 h-3.5" />
+            CSV
+          </button>
+        </div>
       </div>
 
       {viewMode === 'grid' ? (
@@ -214,6 +408,7 @@ export function ProductsView({
             const margin = p.priceAr - p.costAr;
             const marginPct = p.priceAr > 0 ? Math.round((margin / p.priceAr) * 100) : 0;
             const isLow = p.stock <= p.minStock;
+            const sup = state.suppliers.find((s) => s.id === p.supplierId);
 
             return (
               <div
@@ -239,28 +434,41 @@ export function ProductsView({
                   </div>
 
                   <div className="p-5 space-y-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="text-xs text-slate-500">
-                          {p.category} · <span className="font-mono">{p.sku}</span>
-                        </p>
-                        <h3 className="mt-0.5 text-base font-semibold text-slate-900">{p.name}</h3>
-                        <p className="text-xs text-slate-500">{p.variant}</p>
-                      </div>
+                    <div>
+                      <p className="text-xs text-slate-500">
+                        {p.category} · <span className="font-mono">{p.sku}</span>
+                      </p>
+                      <h3 className="mt-0.5 text-base font-semibold text-slate-900">{p.name}</h3>
+                      <p className="text-xs text-slate-500">
+                        {p.variant}
+                        {sup ? ` · ${sup.name}` : ''}
+                      </p>
                     </div>
 
                     <div className="flex items-baseline justify-between gap-2 pt-2 border-t border-slate-100">
-                      <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
-                        {formatAr(p.priceAr)}
-                      </span>
+                      <div>
+                        <span className="text-lg font-bold font-mono text-slate-900 tabular-nums">
+                          {formatAr(p.priceAr)}
+                        </span>
+                        {p.wholesalePriceAr ? (
+                          <p className="text-[11px] font-mono text-slate-500 tabular-nums">
+                            Gros : {formatAr(p.wholesalePriceAr)} (dès {p.wholesaleMinQty || 5})
+                          </p>
+                        ) : null}
+                      </div>
                       <span className="text-xs text-emerald-700 font-mono tabular-nums">
                         +{formatAr(margin)} ({marginPct}%)
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className={isLow ? 'font-medium text-amber-700 tabular-nums' : 'text-slate-600 tabular-nums'}>
-                        Stock : {p.stock} {isLow ? '(bas)' : 'unités'}
+                      <span
+                        className={
+                          isLow ? 'font-medium text-amber-700 tabular-nums' : 'text-slate-600 tabular-nums'
+                        }
+                      >
+                        Stock : {p.stock} {isLow ? '(critique)' : 'unités'}
+                        {p.imageSizeKb ? ` · ${p.imageSizeKb} Ko` : ''}
                       </span>
                       <div className="inline-flex items-center gap-1">
                         <button
@@ -324,12 +532,46 @@ export function ProductsView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 bg-slate-50/60">
-                  <th className="py-3 px-5">Produit</th>
+                  <th className="py-3 px-5">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('name')}
+                      className="inline-flex items-center gap-1 hover:text-slate-900"
+                    >
+                      Produit
+                      {sortBy === 'name' &&
+                        (sortDir === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />)}
+                    </button>
+                  </th>
+                  <th className="py-3 px-4">Fournisseur</th>
                   <th className="py-3 px-4">Canaux</th>
-                  <th className="py-3 px-4 text-right">Coût</th>
-                  <th className="py-3 px-4 text-right">Prix vente</th>
-                  <th className="py-3 px-4 text-right">Marge</th>
-                  <th className="py-3 px-4 text-right">Stock</th>
+                  <th className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('price')}
+                      className="inline-flex items-center gap-1 hover:text-slate-900"
+                    >
+                      Prix vente
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('margin')}
+                      className="inline-flex items-center gap-1 hover:text-slate-900"
+                    >
+                      Marge
+                    </button>
+                  </th>
+                  <th className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('stock')}
+                      className="inline-flex items-center gap-1 hover:text-slate-900"
+                    >
+                      Stock
+                    </button>
+                  </th>
                   <th className="py-3 px-5 text-right">Action</th>
                 </tr>
               </thead>
@@ -337,17 +579,20 @@ export function ProductsView({
                 {filtered.map((p) => {
                   const margin = p.priceAr - p.costAr;
                   const isLow = p.stock <= p.minStock;
+                  const sup = state.suppliers.find((s) => s.id === p.supplierId);
                   return (
                     <tr key={p.id} className="hover:bg-slate-50">
                       <td className="py-3.5 px-5">
                         <p className="font-medium text-slate-900">{p.name}</p>
-                        <p className="text-xs text-slate-500 font-mono">{p.sku} · {p.category}</p>
+                        <p className="text-xs text-slate-500 font-mono">
+                          {p.sku} · {p.category}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-4 text-xs text-slate-600">
+                        {sup?.name || '—'}
                       </td>
                       <td className="py-3.5 px-4 text-xs text-slate-600">
                         {p.channels.map((c) => CHANNEL_LABELS[c]).join(' · ')}
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-xs text-slate-600 tabular-nums">
-                        {formatAr(p.costAr)}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-medium text-slate-900 tabular-nums">
                         {formatAr(p.priceAr)}
@@ -355,7 +600,11 @@ export function ProductsView({
                       <td className="py-3.5 px-4 text-right font-mono text-xs text-emerald-700 tabular-nums">
                         {formatAr(margin)}
                       </td>
-                      <td className={`py-3.5 px-4 text-right font-mono text-xs tabular-nums ${isLow ? 'text-amber-700 font-semibold' : 'text-slate-700'}`}>
+                      <td
+                        className={`py-3.5 px-4 text-right font-mono text-xs tabular-nums ${
+                          isLow ? 'text-amber-700 font-semibold' : 'text-slate-700'
+                        }`}
+                      >
                         {p.stock}
                       </td>
                       <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-3 text-xs">
@@ -383,12 +632,12 @@ export function ProductsView({
         </div>
       )}
 
-      {/* Modal Add/Edit */}
+      {/* Modal Add/Edit Product with Image Compression */}
       {creating && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSave}
-            className="w-full max-w-lg bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-lg max-h-[90vh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <h2 className="text-lg font-semibold text-slate-900">
@@ -402,7 +651,57 @@ export function ProductsView({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {/* Compressed Image Upload */}
+              <div className="flex items-center gap-4">
+                <div className="w-24 h-20 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
+                  {imageUrl ? (
+                    <img
+                      src={imageUrl}
+                      alt="Aperçu produit"
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Package className="w-6 h-6 text-slate-400" />
+                  )}
+                </div>
+                <div className="space-y-1.5 flex-1">
+                  <button
+                    type="button"
+                    disabled={compressing}
+                    onClick={() => fileRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 hover:bg-slate-50"
+                  >
+                    <ImagePlus className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                    {compressing ? 'Compression...' : 'Importer & compresser une photo'}
+                  </button>
+                  <p className="text-[11px] text-slate-500">
+                    {imageInfo || 'Redimensionnement auto 520px · JPEG léger (~20–55 Ko) pour synchro rapide.'}
+                  </p>
+                  {imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImageUrl(undefined);
+                        setImageInfo(null);
+                        setImageSizeKb(undefined);
+                      }}
+                      className="text-[11px] text-rose-600 hover:underline"
+                    >
+                      Retirer l’image
+                    </button>
+                  )}
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleImagePick}
+                    className="hidden"
+                  />
+                </div>
+              </div>
+
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-slate-700">Nom du produit *</span>
                 <input
@@ -425,23 +724,45 @@ export function ProductsView({
                 </label>
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Catégorie</span>
-                  <input
-                    type="text"
+                  <select
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-                  />
+                  >
+                    {categoryNames.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
                 </label>
               </div>
-              <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Variante (taille, couleur)</span>
-                <input
-                  type="text"
-                  value={variant}
-                  onChange={(e) => setVariant(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-                />
-              </label>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-medium text-slate-700">Variante</span>
+                  <input
+                    type="text"
+                    value={variant}
+                    onChange={(e) => setVariant(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-medium text-slate-700">Fournisseur</span>
+                  <select
+                    value={supplierId}
+                    onChange={(e) => setSupplierId(e.target.value)}
+                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                  >
+                    <option value="">Non assigné</option>
+                    {state.suppliers.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Coût (Ar)</span>
@@ -484,8 +805,30 @@ export function ProductsView({
                   />
                 </label>
               </div>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-xs font-medium text-slate-700">Prix de gros (Ar, optionnel)</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={wholesalePriceAr}
+                    onChange={(e) => setWholesalePriceAr(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-full px-2.5 py-2 text-sm font-mono border border-slate-200 rounded-lg tabular-nums"
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-xs font-medium text-slate-700">Quantité min. gros</span>
+                  <input
+                    type="number"
+                    min={2}
+                    value={wholesaleMinQty}
+                    onChange={(e) => setWholesaleMinQty(Math.max(2, Number(e.target.value) || 2))}
+                    className="w-full px-2.5 py-2 text-sm font-mono border border-slate-200 rounded-lg tabular-nums"
+                  />
+                </label>
+              </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Description courte (réseaux sociaux)</span>
+                <span className="text-xs font-medium text-slate-700">Description réseaux sociaux</span>
                 <textarea
                   rows={3}
                   value={description}
@@ -510,6 +853,88 @@ export function ProductsView({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Categories CRUD Modal */}
+      {catModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">Personnaliser les catégories</h2>
+              <button
+                type="button"
+                onClick={() => setCatModalOpen(false)}
+                className="p-1.5 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-6 space-y-5">
+              <form onSubmit={handleSaveCategory} className="space-y-3">
+                <input
+                  required
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="Nom de la catégorie (ex. High-tech, Bijoux)"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                />
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newCatDesc}
+                    onChange={(e) => setNewCatDesc(e.target.value)}
+                    placeholder="Description courte (optionnel)"
+                    className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg whitespace-nowrap"
+                  >
+                    {editingCatId ? 'Modifier' : 'Ajouter'}
+                  </button>
+                </div>
+              </form>
+
+              <div className="divide-y divide-slate-100 border-t border-slate-100 max-h-64 overflow-y-auto">
+                {state.categories.map((cat) => (
+                  <div key={cat.id} className="py-2.5 flex items-center justify-between gap-2 text-sm">
+                    <div className="min-w-0">
+                      <p className="font-medium text-slate-900 truncate">{cat.name}</p>
+                      {cat.description && (
+                        <p className="text-xs text-slate-500 truncate">{cat.description}</p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCatId(cat.id);
+                          setNewCatName(cat.name);
+                          setNewCatDesc(cat.description);
+                        }}
+                        className="text-slate-600 hover:text-[#0F4C3A]"
+                      >
+                        Modifier
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteCategory(cat.id);
+                          onNotify('Catégorie supprimée.');
+                        }}
+                        className="text-slate-400 hover:text-rose-600"
+                        aria-label="Supprimer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -9,58 +9,164 @@ import {
   YAxis,
 } from 'recharts';
 import { ArrowRight, Plus } from 'lucide-react';
-import type { AppSection, BiznakaState, Order, SocialChannel } from '../types/biznaka';
+import type {
+  BiznakaState,
+  Order,
+  PeriodFilterValue,
+  SaleType,
+  SocialChannel,
+} from '../types/biznaka';
 import {
   CHANNEL_LABELS,
+  OPERATING_EXPENSE_CATEGORIES,
   ORDER_STATUS_META,
   PAYMENT_METHOD_LABELS,
+  SALE_TYPE_LABELS,
   formatAr,
   formatDateShort,
+  getOrderCostOfGoods,
+  getOrderGrossMargin,
+  getOrderRemaining,
+  getOrderSubtotal,
   getOrderTotal,
+  getPurchaseLandedTotalAr,
 } from '../lib/format';
-import { BiznakaLogo } from './BiznakaLogo';
+import { DEFAULT_PERIOD, getPeriodLabel, matchesPeriod } from '../lib/period';
+import { PeriodFilter } from './PeriodFilter';
+
+export type DashboardJumpTarget =
+  | { section: 'orders'; status?: 'actives' | 'toutes'; saleType?: SaleType | 'tous' }
+  | { section: 'products'; lowStock?: boolean }
+  | { section: 'finance'; tab: 'journal' | 'creances' | 'dettes'; direction?: 'in' | 'out' | 'tous' }
+  | { section: 'logistics'; tab: 'livreurs' | 'paiements' | 'livraisons' }
+  | { section: 'suppliers'; tab: 'achats' | 'fournisseurs' };
 
 interface DashboardViewProps {
   state: BiznakaState;
-  onNavigate: (section: AppSection) => void;
+  onJump: (target: DashboardJumpTarget) => void;
   onOpenNewOrder: () => void;
   onSelectOrder: (order: Order) => void;
 }
 
+const THEME_CHART_COLORS: Record<string, { primary: string; secondary: string; muted: string }> = {
+  emerald: { primary: '#0F4C3A', secondary: '#C27A14', muted: '#64748B' },
+  obsidian: { primary: '#D49A3A', secondary: '#34D399', muted: '#94A3B8' },
+  indigo: { primary: '#1E3A5F', secondary: '#B4732A', muted: '#60728E' },
+  terracotta: { primary: '#8A3B22', secondary: '#1E5640', muted: '#7C685C' },
+};
+
 export function DashboardView({
   state,
-  onNavigate,
+  onJump,
   onOpenNewOrder,
   onSelectOrder,
 }: DashboardViewProps) {
-  const [rangeDays, setRangeDays] = useState<7 | 14 | 30>(14);
+  const [period, setPeriod] = useState<PeriodFilterValue>(DEFAULT_PERIOD);
+  const [chartDays, setChartDays] = useState<7 | 14 | 30>(14);
+  const chartColors = THEME_CHART_COLORS[state.settings.theme || 'emerald'] || THEME_CHART_COLORS.emerald;
 
   const metrics = useMemo(() => {
-    const validOrders = state.orders.filter((o) => o.status !== 'annulee');
+    const periodOrders = state.orders.filter((o) => matchesPeriod(o.createdAt, period));
+    const validOrders = periodOrders.filter((o) => o.status !== 'annulee');
+    const periodTx = state.transactions.filter((t) => matchesPeriod(t.date, period));
+
     const totalRevenue = validOrders.reduce((sum, o) => sum + getOrderTotal(o), 0);
+    const merchandiseNet = validOrders.reduce(
+      (sum, o) => sum + Math.max(0, getOrderSubtotal(o) - o.discountAr),
+      0,
+    );
+    const cogs = validOrders.reduce((sum, o) => sum + getOrderCostOfGoods(o, state.products), 0);
+    const grossMargin = validOrders.reduce(
+      (sum, o) => sum + getOrderGrossMargin(o, state.products),
+      0,
+    );
+    const marginRate = merchandiseNet > 0 ? Math.round((grossMargin / merchandiseNet) * 100) : 0;
+
+    // Operating expenses (exclude stock purchases/transit which are already accounted in COGS)
+    const operatingExpenses = periodTx
+      .filter((t) => t.direction === 'out' && OPERATING_EXPENSE_CATEGORIES.includes(t.category))
+      .reduce((s, t) => s + t.amountAr, 0);
+
+    const allCashOut = periodTx
+      .filter((t) => t.direction === 'out')
+      .reduce((s, t) => s + t.amountAr, 0);
+
+    const netResult = grossMargin - operatingExpenses;
+    const netRate = totalRevenue > 0 ? Math.round((netResult / totalRevenue) * 100) : 0;
+
     const activeOrders = state.orders.filter(
-      (o) => o.status === 'nouvelle' || o.status === 'confirmee' || o.status === 'payee' || o.status === 'en_livraison',
+      (o) =>
+        o.status === 'nouvelle' ||
+        o.status === 'confirmee' ||
+        o.status === 'payee' ||
+        o.status === 'en_livraison',
     ).length;
-    const verifiedTotal = validOrders
-      .filter((o) => o.paymentStatus === 'verifie')
-      .reduce((sum, o) => sum + getOrderTotal(o), 0);
-    const avgOrder = validOrders.length > 0 ? Math.round(totalRevenue / validOrders.length) : 0;
+
+    const totalCash = state.transactions.reduce(
+      (sum, t) => sum + (t.direction === 'in' ? t.amountAr : -t.amountAr),
+      0,
+    );
+
+    const receivablesOrders = state.orders
+      .filter((o) => o.status !== 'annulee')
+      .reduce((s, o) => s + getOrderRemaining(o), 0);
+    const receivablesManual = state.manualDebts
+      .filter((d) => d.kind === 'creance')
+      .reduce((s, d) => s + Math.max(0, d.totalAr - d.paidAr), 0);
+    const totalReceivables = receivablesOrders + receivablesManual;
+
+    const debtsPurchases = state.purchases
+      .filter((p) => p.status !== 'annule')
+      .reduce((s, p) => s + Math.max(0, getPurchaseLandedTotalAr(p) - p.amountPaidAr), 0);
+    const debtsManual = state.manualDebts
+      .filter((d) => d.kind === 'dette')
+      .reduce((s, d) => s + Math.max(0, d.totalAr - d.paidAr), 0);
+    const totalDebts = debtsPurchases + debtsManual;
+
+    const cashWithCouriers = state.orders
+      .filter((o) => o.status !== 'annulee' && !o.courierSettled && getOrderRemaining(o) > 0)
+      .reduce((s, o) => s + getOrderRemaining(o), 0);
+
+    const importsInTransit = state.purchases.filter(
+      (p) => p.status === 'commande' || p.status === 'en_transit' || p.status === 'dedouanement',
+    ).length;
+
     const lowStockProducts = state.products.filter((p) => p.active && p.stock <= p.minStock);
+
+    // Retail vs Wholesale split
+    const retailOrders = validOrders.filter((o) => (o.saleType || 'detail') === 'detail');
+    const wholesaleOrders = validOrders.filter((o) => o.saleType === 'gros');
+    const retailRevenue = retailOrders.reduce((s, o) => s + getOrderTotal(o), 0);
+    const wholesaleRevenue = wholesaleOrders.reduce((s, o) => s + getOrderTotal(o), 0);
 
     return {
       totalRevenue,
-      activeOrders,
-      verifiedTotal,
-      avgOrder,
+      cogs,
+      grossMargin,
+      marginRate,
+      operatingExpenses,
+      allCashOut,
+      netResult,
+      netRate,
       validCount: validOrders.length,
+      activeOrders,
+      totalCash,
+      totalReceivables,
+      totalDebts,
+      cashWithCouriers,
+      importsInTransit,
       lowStockProducts,
+      retailCount: retailOrders.length,
+      retailRevenue,
+      wholesaleCount: wholesaleOrders.length,
+      wholesaleRevenue,
     };
-  }, [state.orders, state.products]);
+  }, [state, period]);
 
   const chartData = useMemo(() => {
     const today = new Date();
-    const days: Array<{ key: string; label: string; revenue: number; orders: number }> = [];
-    for (let i = rangeDays - 1; i >= 0; i -= 1) {
+    const days: Array<{ key: string; label: string; revenue: number; cogs: number; margin: number }> = [];
+    for (let i = chartDays - 1; i >= 0; i -= 1) {
       const d = new Date(today);
       d.setDate(d.getDate() - i);
       const key = d.toISOString().slice(0, 10);
@@ -68,25 +174,30 @@ export function DashboardView({
         key,
         label: d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }),
         revenue: 0,
-        orders: 0,
+        cogs: 0,
+        margin: 0,
       });
     }
     const indexMap = new Map(days.map((item, idx) => [item.key, idx]));
     for (const order of state.orders) {
       if (order.status === 'annulee') continue;
+      if (!matchesPeriod(order.createdAt, period)) continue;
       const key = order.createdAt.slice(0, 10);
       const idx = indexMap.get(key);
       if (idx !== undefined) {
         days[idx].revenue += getOrderTotal(order);
-        days[idx].orders += 1;
+        days[idx].cogs += getOrderCostOfGoods(order, state.products);
+        days[idx].margin += getOrderGrossMargin(order, state.products);
       }
     }
     return days;
-  }, [state.orders, rangeDays]);
+  }, [state.orders, state.products, chartDays, period]);
 
   const channelBreakdown = useMemo(() => {
     const map = new Map<SocialChannel, { revenue: number; count: number }>();
-    const valid = state.orders.filter((o) => o.status !== 'annulee');
+    const valid = state.orders.filter(
+      (o) => o.status !== 'annulee' && matchesPeriod(o.createdAt, period),
+    );
     const grandTotal = valid.reduce((sum, o) => sum + getOrderTotal(o), 0) || 1;
     for (const order of valid) {
       const current = map.get(order.channel) || { revenue: 0, count: 0 };
@@ -103,76 +214,195 @@ export function DashboardView({
         share: Math.round((stats.revenue / grandTotal) * 100),
       }))
       .sort((a, b) => b.revenue - a.revenue);
-  }, [state.orders]);
+  }, [state.orders, period]);
 
   const recentOrders = useMemo(
     () =>
       [...state.orders]
+        .filter((o) => matchesPeriod(o.createdAt, period))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, 6),
-    [state.orders],
+    [state.orders, period],
   );
+
+  const saleTypeGrand = metrics.retailRevenue + metrics.wholesaleRevenue || 1;
 
   return (
     <div className="space-y-8">
-      {/* Header row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div>
           <p className="text-xs text-slate-500">
-            {state.settings.shopName} · {state.settings.city}
+            {state.settings.shopName} · {state.settings.city} · {getPeriodLabel(period)}
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 text-balance">
-            Tableau de bord
+            Tableau de bord financier
           </h1>
         </div>
+        <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
+          <PeriodFilter value={period} onChange={setPeriod} />
+          <button
+            type="button"
+            onClick={onOpenNewOrder}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0F4C3A] text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            Nouvelle vente
+          </button>
+        </div>
+      </div>
+
+      {/* Primary Profitability Strip: CA / Coût de revient / Marge / Dépenses / Résultat */}
+      <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 overflow-hidden">
         <button
           type="button"
-          onClick={onOpenNewOrder}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
+          onClick={() => onJump({ section: 'orders', status: 'toutes' })}
+          className="p-5 text-left hover:bg-slate-50 transition-colors group"
         >
-          <Plus className="w-4 h-4" />
-          Nouvelle commande
+          <p className="text-xs text-slate-500 flex items-center justify-between">
+            Chiffre d’affaires
+            <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
+          </p>
+          <p className="mt-2 text-xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
+            {formatAr(metrics.totalRevenue)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+            {metrics.validCount} vente(s) validée(s)
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'suppliers', tab: 'achats' })}
+          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+        >
+          <p className="text-xs text-slate-500 flex items-center justify-between">
+            Coût de revient
+            <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
+          </p>
+          <p className="mt-2 text-xl font-bold tracking-tight text-slate-800 font-mono tabular-nums">
+            {formatAr(metrics.cogs)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">Marchandises vendues</p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'products' })}
+          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+        >
+          <p className="text-xs text-slate-500 flex items-center justify-between">
+            Marge brute
+            <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
+          </p>
+          <p className="mt-2 text-xl font-bold tracking-tight text-emerald-700 font-mono tabular-nums">
+            {formatAr(metrics.grossMargin)}
+          </p>
+          <p className="mt-1 text-xs text-emerald-700 font-mono tabular-nums">
+            Taux : {metrics.marginRate}%
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'finance', tab: 'journal', direction: 'out' })}
+          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+        >
+          <p className="text-xs text-slate-500 flex items-center justify-between">
+            Dépenses d’exploitation
+            <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
+          </p>
+          <p className="mt-2 text-xl font-bold tracking-tight text-amber-700 font-mono tabular-nums">
+            {formatAr(metrics.operatingExpenses)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 tabular-nums">
+            Pub, loyer, livreurs, sacs
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'finance', tab: 'journal' })}
+          className="p-5 text-left hover:bg-slate-50 transition-colors group"
+        >
+          <p className="text-xs text-slate-500 flex items-center justify-between">
+            Résultat net estimé
+            <ArrowRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 text-[#0F4C3A]" />
+          </p>
+          <p
+            className={`mt-2 text-xl font-bold tracking-tight font-mono tabular-nums ${
+              metrics.netResult >= 0 ? 'text-[#0F4C3A]' : 'text-rose-600'
+            }`}
+          >
+            {formatAr(metrics.netResult)}
+          </p>
+          <p className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+            Rentabilité : {metrics.netRate}%
+          </p>
         </button>
       </div>
 
-      {/* Flat single-elevation KPI strip */}
-      <div className="bg-white border border-slate-200 rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-        <div className="p-6">
-          <p className="text-xs text-slate-500">Chiffre d’affaires total</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
-            {formatAr(metrics.totalRevenue)}
+      {/* Treasury & Operational Clickable Shortcuts */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'finance', tab: 'journal' })}
+          className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 text-left hover:border-[#0F4C3A] transition-colors"
+        >
+          <p className="text-[11px] text-slate-500">Trésorerie dispo</p>
+          <p className="mt-1 text-sm font-bold font-mono text-[#0F4C3A] tabular-nums">
+            {formatAr(metrics.totalCash)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-            {metrics.validCount} commandes validées
+        </button>
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'finance', tab: 'creances' })}
+          className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 text-left hover:border-[#0F4C3A] transition-colors"
+        >
+          <p className="text-[11px] text-slate-500">Créances clients</p>
+          <p className="mt-1 text-sm font-bold font-mono text-slate-900 tabular-nums">
+            {formatAr(metrics.totalReceivables)}
           </p>
-        </div>
-        <div className="p-6">
-          <p className="text-xs text-slate-500">Encaissé & vérifié</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-[#0F4C3A] font-mono tabular-nums">
-            {formatAr(metrics.verifiedTotal)}
+        </button>
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'finance', tab: 'dettes' })}
+          className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 text-left hover:border-[#0F4C3A] transition-colors"
+        >
+          <p className="text-[11px] text-slate-500">Dettes fournisseurs</p>
+          <p className="mt-1 text-sm font-bold font-mono text-amber-700 tabular-nums">
+            {formatAr(metrics.totalDebts)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500">
-            Mobile Money & espèces reçus
+        </button>
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'logistics', tab: 'livreurs' })}
+          className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 text-left hover:border-[#0F4C3A] transition-colors"
+        >
+          <p className="text-[11px] text-slate-500">Cash chez livreurs</p>
+          <p className="mt-1 text-sm font-bold font-mono text-amber-700 tabular-nums">
+            {formatAr(metrics.cashWithCouriers)}
           </p>
-        </div>
-        <div className="p-6">
-          <p className="text-xs text-slate-500">Commandes en cours</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
-            {metrics.activeOrders}
+        </button>
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'suppliers', tab: 'achats' })}
+          className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 text-left hover:border-[#0F4C3A] transition-colors"
+        >
+          <p className="text-[11px] text-slate-500">Transit Chine</p>
+          <p className="mt-1 text-sm font-bold font-mono text-slate-900 tabular-nums">
+            {metrics.importsInTransit} lot{metrics.importsInTransit > 1 ? 's' : ''}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500">
-            À confirmer, préparer ou livrer
+        </button>
+        <button
+          type="button"
+          onClick={() => onJump({ section: 'products', lowStock: true })}
+          className="bg-white border border-slate-200 rounded-xl px-4 py-3.5 text-left hover:border-[#0F4C3A] transition-colors"
+        >
+          <p className="text-[11px] text-slate-500">Alertes stock</p>
+          <p className="mt-1 text-sm font-bold font-mono text-amber-700 tabular-nums">
+            {metrics.lowStockProducts.length} article{metrics.lowStockProducts.length > 1 ? 's' : ''}
           </p>
-        </div>
-        <div className="p-6">
-          <p className="text-xs text-slate-500">Panier moyen</p>
-          <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900 font-mono tabular-nums">
-            {formatAr(metrics.avgOrder)}
-          </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
-            {metrics.lowStockProducts.length} alerte{metrics.lowStockProducts.length > 1 ? 's' : ''} stock bas
-          </p>
-        </div>
+        </button>
       </div>
 
       {/* Main Analytics Split */}
@@ -180,17 +410,19 @@ export function DashboardView({
         <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-6 flex flex-col">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
-              <h2 className="text-base font-semibold text-slate-900">Évolution des ventes</h2>
-              <p className="text-xs text-slate-500">Chiffre d’affaires journalier en Ariary</p>
+              <h2 className="text-base font-semibold text-slate-900">
+                Ventes, coût de revient & marge brute
+              </h2>
+              <p className="text-xs text-slate-500">Comparatif journalier en Ariary</p>
             </div>
             <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
               {([7, 14, 30] as const).map((days) => (
                 <button
                   key={days}
                   type="button"
-                  onClick={() => setRangeDays(days)}
+                  onClick={() => setChartDays(days)}
                   className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                    rangeDays === days
+                    chartDays === days
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -205,99 +437,151 @@ export function DashboardView({
               <AreaChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
                 <defs>
                   <linearGradient id="biznakaRevGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#0F4C3A" stopOpacity={0.18} />
-                    <stop offset="95%" stopColor="#0F4C3A" stopOpacity={0.01} />
+                    <stop offset="5%" stopColor={chartColors.primary} stopOpacity={0.22} />
+                    <stop offset="95%" stopColor={chartColors.primary} stopOpacity={0.01} />
+                  </linearGradient>
+                  <linearGradient id="biznakaMarginGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor={chartColors.secondary} stopOpacity={0.2} />
+                    <stop offset="95%" stopColor={chartColors.secondary} stopOpacity={0.01} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartColors.muted} strokeOpacity={0.2} />
                 <XAxis
                   dataKey="label"
-                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tick={{ fontSize: 11, fill: chartColors.muted }}
                   axisLine={false}
                   tickLine={false}
                   interval="preserveStartEnd"
                 />
                 <YAxis
-                  tick={{ fontSize: 11, fill: '#64748B' }}
+                  tick={{ fontSize: 11, fill: chartColors.muted }}
                   axisLine={false}
                   tickLine={false}
                   width={60}
                   tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`)}
                 />
                 <Tooltip
-                  formatter={(value: unknown) => [formatAr(Number(value) || 0), 'Ventes']}
+                  formatter={(value: unknown, name: unknown) => [
+                    formatAr(Number(value) || 0),
+                    name === 'revenue' ? 'Chiffre d’affaires' : name === 'cogs' ? 'Coût de revient' : 'Marge brute',
+                  ]}
                   contentStyle={{
                     borderRadius: '8px',
-                    border: '1px solid #E2E8F0',
-                    boxShadow: '0 4px 12px rgba(15,23,42,0.06)',
+                    border: '1px solid var(--border-color)',
+                    backgroundColor: 'var(--bg-surface)',
+                    color: 'var(--text-primary)',
                     fontSize: '12px',
                   }}
                 />
                 <Area
                   type="monotone"
                   dataKey="revenue"
-                  stroke="#0F4C3A"
+                  stroke={chartColors.primary}
                   strokeWidth={2}
                   fill="url(#biznakaRevGrad)"
-                  activeDot={{ r: 4, fill: '#0F4C3A' }}
+                  activeDot={{ r: 4 }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="margin"
+                  stroke={chartColors.secondary}
+                  strokeWidth={2}
+                  fill="url(#biznakaMarginGrad)"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="cogs"
+                  stroke={chartColors.muted}
+                  strokeWidth={1.5}
+                  strokeDasharray="4 3"
+                  fill="transparent"
                 />
               </AreaChart>
             </ResponsiveContainer>
           </div>
+          <div className="mt-4 flex flex-wrap gap-5 text-xs text-slate-500">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-0.5 bg-[#0F4C3A]" /> Chiffre d’affaires
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-0.5 bg-[#C27A14]" /> Marge brute
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-3 h-0.5 border-t border-dashed border-slate-500" /> Coût de revient
+            </span>
+          </div>
         </div>
 
-        {/* Social Channel Mix */}
         <div className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between gap-6">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Performance par réseau</h2>
-            <p className="text-xs text-slate-500">Part du chiffre d’affaires généré</p>
-            <div className="mt-6 space-y-5">
-              {channelBreakdown.map((item) => (
-                <div key={item.channel} className="space-y-1.5">
-                  <div className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="font-medium text-slate-800">{item.label}</span>
-                    <span className="font-mono text-xs text-slate-500 tabular-nums">
-                      {item.share}% · {item.count} cmd
-                    </span>
-                  </div>
-                  <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#0F4C3A] rounded-full transition-all duration-300"
-                      style={{ width: `${Math.max(item.share, 4)}%` }}
-                    />
-                  </div>
-                  <p className="text-xs font-mono text-slate-600 tabular-nums">
-                    {formatAr(item.revenue)}
+          <div className="space-y-6">
+            {/* Retail vs Wholesale */}
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Détail vs Gros</h2>
+              <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onJump({ section: 'orders', saleType: 'detail' })}
+                  className="p-3 rounded-lg border border-slate-200 text-left hover:border-[#0F4C3A]"
+                >
+                  <p className="text-slate-500">Détail ({metrics.retailCount})</p>
+                  <p className="mt-1 font-mono font-bold text-slate-900 tabular-nums">
+                    {formatAr(metrics.retailRevenue)}
                   </p>
-                </div>
-              ))}
-              {channelBreakdown.length === 0 && (
-                <p className="text-sm text-slate-500 py-8 text-center">
-                  Aucune commande enregistrée pour le moment.
-                </p>
-              )}
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    {Math.round((metrics.retailRevenue / saleTypeGrand) * 100)}% du CA
+                  </p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onJump({ section: 'orders', saleType: 'gros' })}
+                  className="p-3 rounded-lg border border-slate-200 text-left hover:border-[#0F4C3A]"
+                >
+                  <p className="text-slate-500">Gros ({metrics.wholesaleCount})</p>
+                  <p className="mt-1 font-mono font-bold text-[#0F4C3A] tabular-nums">
+                    {formatAr(metrics.wholesaleRevenue)}
+                  </p>
+                  <p className="text-[11px] text-slate-500 tabular-nums">
+                    {Math.round((metrics.wholesaleRevenue / saleTypeGrand) * 100)}% du CA
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* Channel breakdown */}
+            <div className="border-t border-slate-100 pt-5">
+              <h2 className="text-sm font-semibold text-slate-900">Performance par canal</h2>
+              <div className="mt-4 space-y-3.5">
+                {channelBreakdown.map((item) => (
+                  <div key={item.channel} className="space-y-1">
+                    <div className="flex items-baseline justify-between gap-2 text-xs">
+                      <span className="font-medium text-slate-800">{item.label}</span>
+                      <span className="font-mono text-slate-500 tabular-nums">
+                        {item.share}% · {item.count} cmd
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+                      <div
+                        className="h-full bg-[#0F4C3A] rounded-full transition-all duration-300"
+                        style={{ width: `${Math.max(item.share, 4)}%` }}
+                      />
+                    </div>
+                    <p className="text-[11px] font-mono text-slate-600 tabular-nums">
+                      {formatAr(item.revenue)}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
-          {metrics.lowStockProducts.length > 0 && (
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-medium text-amber-700 tabular-nums">
-                  {metrics.lowStockProducts.length} produit{metrics.lowStockProducts.length > 1 ? 's' : ''} en stock critique
-                </p>
-                <p className="text-xs text-slate-500 truncate max-w-[180px]">
-                  {metrics.lowStockProducts.map((p) => p.name).join(', ')}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('products')}
-                className="text-xs font-medium text-[#0F4C3A] hover:underline whitespace-nowrap shrink-0"
-              >
-                Voir le stock
-              </button>
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => onJump({ section: 'orders', status: 'toutes' })}
+            className="pt-4 border-t border-slate-100 inline-flex items-center justify-between text-xs font-medium text-[#0F4C3A] hover:underline"
+          >
+            Analyser toutes les ventes
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 
@@ -305,15 +589,17 @@ export function DashboardView({
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Dernières commandes sociales</h2>
-            <p className="text-xs text-slate-500">Cliquez sur une ligne pour confirmer ou envoyer le message client</p>
+            <h2 className="text-base font-semibold text-slate-900">Dernières ventes</h2>
+            <p className="text-xs text-slate-500">
+              Directes (détail/gros) et réseaux sociaux sur la période sélectionnée
+            </p>
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('orders')}
+            onClick={() => onJump({ section: 'orders', status: 'toutes' })}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F4C3A] hover:underline whitespace-nowrap shrink-0"
           >
-            Toutes les commandes
+            Voir tout
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -324,15 +610,16 @@ export function DashboardView({
               <tr className="border-b border-slate-100 text-xs font-medium text-slate-500">
                 <th className="py-3 px-6">Référence</th>
                 <th className="py-3 px-4">Client</th>
-                <th className="py-3 px-4">Canal</th>
+                <th className="py-3 px-4">Canal / Type</th>
                 <th className="py-3 px-4">Paiement</th>
                 <th className="py-3 px-4">Statut</th>
-                <th className="py-3 px-6 text-right">Montant</th>
+                <th className="py-3 px-6 text-right">Montant / Marge</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {recentOrders.map((order) => {
                 const statusMeta = ORDER_STATUS_META[order.status];
+                const orderMargin = getOrderGrossMargin(order, state.products);
                 return (
                   <tr
                     key={order.id}
@@ -352,7 +639,8 @@ export function DashboardView({
                       </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
-                      {CHANNEL_LABELS[order.channel]}
+                      <p>{CHANNEL_LABELS[order.channel]}</p>
+                      <p className="text-slate-400">{SALE_TYPE_LABELS[order.saleType || 'detail']}</p>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
                       {PAYMENT_METHOD_LABELS[order.paymentMethod]}
@@ -360,38 +648,23 @@ export function DashboardView({
                     <td className="py-3.5 px-4 text-xs font-medium whitespace-nowrap">
                       <span className={statusMeta.colorClass}>{statusMeta.label}</span>
                     </td>
-                    <td className="py-3.5 px-6 text-right font-mono text-sm font-medium text-slate-900 whitespace-nowrap tabular-nums">
-                      {formatAr(getOrderTotal(order))}
+                    <td className="py-3.5 px-6 text-right font-mono text-sm whitespace-nowrap tabular-nums">
+                      <p className="font-medium text-slate-900">{formatAr(getOrderTotal(order))}</p>
+                      <p className="text-[11px] text-emerald-700">+{formatAr(orderMargin)}</p>
                     </td>
                   </tr>
                 );
               })}
+              {recentOrders.length === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                    Aucune vente sur cette période.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
-      </div>
-
-      {/* Subtle Logo Identity Banner */}
-      <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <BiznakaLogo concept={state.settings.defaultLogo} size="md" showWordmark={false} />
-          <div>
-            <p className="text-sm font-semibold text-slate-900">
-              3 propositions de logo BIZNAKA prêtes à télécharger
-            </p>
-            <p className="text-xs text-slate-500">
-              Comparez les déclinaisons sur fond clair et sombre, exportez en SVG ou PNG HD et activez votre identité.
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('brand')}
-          className="inline-flex items-center gap-2 px-4 py-2 border border-slate-200 text-xs font-medium text-slate-800 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 self-start sm:self-auto"
-        >
-          Ouvrir le studio logo
-          <ArrowRight className="w-3.5 h-3.5" />
-        </button>
       </div>
     </div>
   );
