@@ -23,7 +23,17 @@ export type PaymentStatus = 'en_attente' | 'partiel' | 'verifie' | 'echoue';
 
 export type DeliveryMode = 'motard_tana' | 'coursier_interne' | 'taxi_brousse' | 'retrait_boutique';
 
-export type PeriodPreset = 'all' | 'today' | '7d' | '30d' | 'this_month' | 'last_month' | 'custom';
+export type PeriodPreset =
+  | 'all'
+  | 'today'
+  | '7d'
+  | '30d'
+  | '90d'
+  | '6m'
+  | 'this_month'
+  | 'last_month'
+  | 'this_year'
+  | 'custom';
 
 export interface PeriodFilterValue {
   preset: PeriodPreset;

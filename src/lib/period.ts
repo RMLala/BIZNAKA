@@ -11,8 +11,11 @@ export const PERIOD_PRESET_LABELS: Record<PeriodPreset, string> = {
   today: 'Aujourd’hui',
   '7d': '7 derniers jours',
   '30d': '30 derniers jours',
+  '90d': '90 derniers jours',
+  '6m': '6 derniers mois',
   this_month: 'Ce mois-ci',
   last_month: 'Mois dernier',
+  this_year: 'Cette année',
   custom: 'Personnalisé',
 };
 
@@ -42,6 +45,15 @@ export function getPeriodBounds(period: PeriodFilterValue): { from: string | nul
       start.setDate(start.getDate() - 29);
       return { from: toDateKey(start), to: todayKey };
     }
+    case '90d': {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 89);
+      return { from: toDateKey(start), to: todayKey };
+    }
+    case '6m': {
+      const start = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+      return { from: toDateKey(start), to: todayKey };
+    }
     case 'this_month': {
       const start = new Date(now.getFullYear(), now.getMonth(), 1);
       const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -51,6 +63,10 @@ export function getPeriodBounds(period: PeriodFilterValue): { from: string | nul
       const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const end = new Date(now.getFullYear(), now.getMonth(), 0);
       return { from: toDateKey(start), to: toDateKey(end) };
+    }
+    case 'this_year': {
+      const start = new Date(now.getFullYear(), 0, 1);
+      return { from: toDateKey(start), to: todayKey };
     }
     case 'custom':
       return {

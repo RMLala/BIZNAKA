@@ -1039,7 +1039,7 @@ export function SettingsCloudView({
                     ? 'Désactiver empreinte / Face ID'
                     : bioAvailable
                       ? 'Activer empreinte / Face ID'
-                      : 'Biométrie indisponible sur ce navigateur'}
+                      : 'Biométrie non configurée sur cet appareil'}
                 </button>
               </div>
             </div>

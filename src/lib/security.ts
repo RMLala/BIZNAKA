@@ -107,7 +107,45 @@ export async function verifyPin(
   };
 }
 
+interface NativeBiometricPlugin {
+  checkAvailability(): Promise<{ available?: boolean; status?: number }>;
+  authenticate(options?: {
+    title?: string;
+    subtitle?: string;
+    negativeButtonText?: string;
+  }): Promise<{ success?: boolean; error?: string }>;
+}
+
+function getNativeBiometricPlugin(): NativeBiometricPlugin | null {
+  try {
+    const cap = (
+      window as unknown as {
+        Capacitor?: {
+          isNativePlatform?: () => boolean;
+          Plugins?: { BiznakaBiometric?: NativeBiometricPlugin };
+        };
+      }
+    ).Capacitor;
+    const plugin = cap?.Plugins?.BiznakaBiometric;
+    if (plugin && typeof plugin.checkAvailability === 'function' && typeof plugin.authenticate === 'function') {
+      return plugin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function isPlatformBiometricAvailable(): Promise<boolean> {
+  const nativeBio = getNativeBiometricPlugin();
+  if (nativeBio) {
+    try {
+      const res = await nativeBio.checkAvailability();
+      return Boolean(res?.available);
+    } catch {
+      return false;
+    }
+  }
   try {
     if (
       typeof window === 'undefined' ||
@@ -123,6 +161,21 @@ export async function isPlatformBiometricAvailable(): Promise<boolean> {
 }
 
 export async function registerBiometric(ownerLabel: string): Promise<string | null> {
+  const nativeBio = getNativeBiometricPlugin();
+  if (nativeBio) {
+    try {
+      const avail = await nativeBio.checkAvailability();
+      if (!avail?.available) return null;
+      const auth = await nativeBio.authenticate({
+        title: 'Activer la biométrie BIZNAKA',
+        subtitle: ownerLabel || 'Confirmez avec votre empreinte ou visage',
+        negativeButtonText: 'Annuler',
+      });
+      return auth?.success ? 'native-android-biometric' : null;
+    } catch {
+      return null;
+    }
+  }
   try {
     const available = await isPlatformBiometricAvailable();
     if (!available) return null;
@@ -158,6 +211,21 @@ export async function registerBiometric(ownerLabel: string): Promise<string | nu
 }
 
 export async function authenticateBiometric(credentialId?: string): Promise<boolean> {
+  const nativeBio = getNativeBiometricPlugin();
+  if (nativeBio) {
+    try {
+      const avail = await nativeBio.checkAvailability();
+      if (!avail?.available) return false;
+      const auth = await nativeBio.authenticate({
+        title: 'Déverrouiller BIZNAKA',
+        subtitle: 'Utilisez votre empreinte ou reconnaissance faciale',
+        negativeButtonText: 'Utiliser le PIN',
+      });
+      return Boolean(auth?.success);
+    } catch {
+      return false;
+    }
+  }
   try {
     const available = await isPlatformBiometricAvailable();
     if (!available || !credentialId) return false;

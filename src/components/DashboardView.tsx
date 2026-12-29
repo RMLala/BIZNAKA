@@ -62,7 +62,7 @@ export function DashboardView({
   onSelectOrder,
 }: DashboardViewProps) {
   const [period, setPeriod] = useState<PeriodFilterValue>(DEFAULT_PERIOD);
-  const [chartDays, setChartDays] = useState<7 | 14 | 30>(14);
+  const [chartDays, setChartDays] = useState<7 | 14 | 30 | 90 | 180 | 365>(30);
   const chartColors = THEME_CHART_COLORS[state.settings.theme || 'emerald'] || THEME_CHART_COLORS.emerald;
 
   const metrics = useMemo(() => {
@@ -71,6 +71,11 @@ export function DashboardView({
     const periodTx = state.transactions.filter((t) => matchesPeriod(t.date, period));
 
     const totalRevenue = validOrders.reduce((sum, o) => sum + getOrderTotal(o), 0);
+    const collectedRevenue = validOrders.reduce(
+      (sum, o) => sum + Math.min(getOrderTotal(o), Math.max(0, o.amountPaidAr || 0)),
+      0,
+    );
+    const avgBasket = validOrders.length > 0 ? Math.round(totalRevenue / validOrders.length) : 0;
     const merchandiseNet = validOrders.reduce(
       (sum, o) => sum + Math.max(0, getOrderSubtotal(o) - o.discountAr),
       0,
@@ -141,6 +146,8 @@ export function DashboardView({
 
     return {
       totalRevenue,
+      collectedRevenue,
+      avgBasket,
       cogs,
       grossMargin,
       marginRate,
@@ -165,32 +172,99 @@ export function DashboardView({
 
   const chartData = useMemo(() => {
     const today = new Date();
-    const days: Array<{ key: string; label: string; revenue: number; cogs: number; margin: number }> = [];
-    for (let i = chartDays - 1; i >= 0; i -= 1) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
-      days.push({
+    const validOrders = state.orders.filter(
+      (o) => o.status !== 'annulee' && matchesPeriod(o.createdAt, period),
+    );
+
+    if (chartDays <= 30) {
+      const days: Array<{ key: string; label: string; revenue: number; cogs: number; margin: number }> = [];
+      for (let i = chartDays - 1; i >= 0; i -= 1) {
+        const d = new Date(today);
+        d.setDate(d.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        days.push({
+          key,
+          label: d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }),
+          revenue: 0,
+          cogs: 0,
+          margin: 0,
+        });
+      }
+      const indexMap = new Map(days.map((item, idx) => [item.key, idx]));
+      for (const order of validOrders) {
+        const key = order.createdAt.slice(0, 10);
+        const idx = indexMap.get(key);
+        if (idx !== undefined) {
+          days[idx].revenue += getOrderTotal(order);
+          days[idx].cogs += getOrderCostOfGoods(order, state.products);
+          days[idx].margin += getOrderGrossMargin(order, state.products);
+        }
+      }
+      return days;
+    }
+
+    if (chartDays === 90) {
+      // Weekly buckets across last 90 days (13 weeks)
+      const buckets: Array<{ key: string; from: string; to: string; label: string; revenue: number; cogs: number; margin: number }> = [];
+      for (let w = 12; w >= 0; w -= 1) {
+        const endD = new Date(today);
+        endD.setDate(endD.getDate() - w * 7);
+        const startD = new Date(endD);
+        startD.setDate(startD.getDate() - 6);
+        const fromStr = startD.toISOString().slice(0, 10);
+        buckets.push({
+          key: fromStr,
+          from: fromStr,
+          to: endD.toISOString().slice(0, 10),
+          label: startD.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }),
+          revenue: 0,
+          cogs: 0,
+          margin: 0,
+        });
+      }
+      for (const order of validOrders) {
+        const key = order.createdAt.slice(0, 10);
+        const b = buckets.find((x) => key >= x.from && key <= x.to);
+        if (b) {
+          b.revenue += getOrderTotal(order);
+          b.cogs += getOrderCostOfGoods(order, state.products);
+          b.margin += getOrderGrossMargin(order, state.products);
+        }
+      }
+      return buckets.map(({ key, label, revenue, cogs, margin }) => ({
         key,
-        label: d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' }),
+        label,
+        revenue,
+        cogs,
+        margin,
+      }));
+    }
+
+    // Monthly buckets for 6 mois (180) or 1 an (365)
+    const monthCount = chartDays === 180 ? 6 : 12;
+    const months: Array<{ key: string; label: string; revenue: number; cogs: number; margin: number }> = [];
+    for (let m = monthCount - 1; m >= 0; m -= 1) {
+      const d = new Date(today.getFullYear(), today.getMonth() - m, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      months.push({
+        key,
+        label: d.toLocaleDateString('fr-FR', { month: 'short', year: '2-digit' }),
         revenue: 0,
         cogs: 0,
         margin: 0,
       });
     }
-    const indexMap = new Map(days.map((item, idx) => [item.key, idx]));
-    for (const order of state.orders) {
-      if (order.status === 'annulee') continue;
-      if (!matchesPeriod(order.createdAt, period)) continue;
-      const key = order.createdAt.slice(0, 10);
+    const indexMap = new Map(months.map((item, idx) => [item.key, idx]));
+    for (const order of validOrders) {
+      const key = order.createdAt.slice(0, 7);
       const idx = indexMap.get(key);
       if (idx !== undefined) {
-        days[idx].revenue += getOrderTotal(order);
-        days[idx].cogs += getOrderCostOfGoods(order, state.products);
-        days[idx].margin += getOrderGrossMargin(order, state.products);
+        months[idx].revenue += getOrderTotal(order);
+        months[idx].cogs += getOrderCostOfGoods(order, state.products);
+        months[idx].margin += getOrderGrossMargin(order, state.products);
       }
     }
-    return days;
+    return months;
   }, [state.orders, state.products, chartDays, period]);
 
   const channelBreakdown = useMemo(() => {
@@ -267,9 +341,12 @@ export function DashboardView({
               {formatAr(metrics.totalRevenue)}
             </p>
             <p className="xl:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-              {metrics.validCount} vente(s)
+              {metrics.validCount} vente(s) · moy. {formatAr(metrics.avgBasket)}
             </p>
           </div>
+          <p className="mt-0.5 text-[11px] text-emerald-700 font-mono tabular-nums">
+            Encaissé : {formatAr(metrics.collectedRevenue)}
+          </p>
         </button>
 
         <button
@@ -412,26 +489,41 @@ export function DashboardView({
       {/* Main Analytics Split */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
         <div className="lg:col-span-8 bg-white border border-slate-200 rounded-xl p-4 sm:p-6 flex flex-col">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5 sm:mb-6">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
                 Ventes, coût de revient & marge brute
               </h2>
-              <p className="text-xs text-slate-500">Comparatif journalier en Ariary</p>
+              <p className="text-xs text-slate-500">
+                {chartDays <= 30
+                  ? 'Comparatif journalier en Ariary'
+                  : chartDays === 90
+                    ? 'Comparatif hebdomadaire sur 90 jours (Ar)'
+                    : 'Comparatif mensuel en Ariary'}
+              </p>
             </div>
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
-              {([7, 14, 30] as const).map((days) => (
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
+              {(
+                [
+                  { days: 7, label: '7j' },
+                  { days: 14, label: '14j' },
+                  { days: 30, label: '30j' },
+                  { days: 90, label: '90j' },
+                  { days: 180, label: '6 mois' },
+                  { days: 365, label: '1 an' },
+                ] as const
+              ).map((opt) => (
                 <button
-                  key={days}
+                  key={opt.days}
                   type="button"
-                  onClick={() => setChartDays(days)}
-                  className={`px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
-                    chartDays === days
+                  onClick={() => setChartDays(opt.days)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                    chartDays === opt.days
                       ? 'bg-white text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {days} jours
+                  {opt.label}
                 </button>
               ))}
             </div>

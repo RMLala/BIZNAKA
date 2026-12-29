@@ -55,6 +55,19 @@ const DEFAULT_DAILY_LIMIT = 3;
 const USER_GEMINI_KEY_STORAGE = 'biznaka_client_gemini_api_key_v1';
 const AI_STUDIO_APIKEY_URL = 'https://aistudio.google.com/apikey';
 
+function getTodayKeyMadagascarClient(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Indian/Antananarivo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
 function loadPersonalGeminiKey(): string {
   try {
     return (localStorage.getItem(USER_GEMINI_KEY_STORAGE) || '').trim();
@@ -256,19 +269,20 @@ function FormattedReply({ text }: { text: string }) {
 export function AssistantView({ state, onNotify }: AssistantViewProps) {
   const [includeContext, setIncludeContext] = useState(true);
   const [serverConfigured, setServerConfigured] = useState<boolean | null>(null);
+  const [backendAvailable, setBackendAvailable] = useState<boolean | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [quota, setQuota] = useState<AiQuotaState>({
-    dateKey: '',
+  const [quota, setQuota] = useState<AiQuotaState>(() => ({
+    dateKey: getTodayKeyMadagascarClient(),
     used: 0,
     limit: DEFAULT_DAILY_LIMIT,
     remaining: DEFAULT_DAILY_LIMIT,
     resetTimezone: 'Indian/Antananarivo',
     source: 'local',
-  });
+  }));
 
   const [personalApiKey, setPersonalApiKey] = useState<string>(() => loadPersonalGeminiKey());
   const [keyDraft, setKeyDraft] = useState<string>(() => loadPersonalGeminiKey());
@@ -282,10 +296,26 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/ai/models')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
+
+    const refreshAssistantState = async () => {
+      try {
+        const modelsRes = await fetch('/api/ai/models');
+        const modelsCt = modelsRes.headers.get('content-type') || '';
+        if (!modelsRes.ok || !modelsCt.includes('application/json')) {
+          if (active) {
+            setBackendAvailable(false);
+            setServerConfigured(false);
+          }
+          return;
+        }
+        const data = await modelsRes.json().catch(() => null);
+        if (!active) return;
+        if (!data || !Array.isArray(data.models)) {
+          setBackendAvailable(false);
+          setServerConfigured(false);
+          return;
+        }
+        setBackendAvailable(true);
         setServerConfigured(Boolean(data.configured));
         if (typeof data.dailyLimit === 'number' && data.dailyLimit > 0) {
           setQuota((prev) => ({
@@ -294,37 +324,73 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
             remaining: Math.max(0, data.dailyLimit - prev.used),
           }));
         }
-      })
-      .catch(() => {
-        if (active) setServerConfigured(null);
-      });
 
-    (async () => {
-      let activeToken = cloudToken;
-      if (licenseSession.token && licenseSession.cloudEnabled !== false) {
-        const ensured = await ensureValidCloudToken(licenseSession);
-        if (!active) return;
-        if (ensured.session.cloudToken !== licenseSession.cloudToken) {
-          setLicenseSession(ensured.session);
+        let activeToken = cloudToken;
+        if (licenseSession.token && licenseSession.cloudEnabled !== false) {
+          const ensured = await ensureValidCloudToken(licenseSession);
+          if (!active) return;
+          if (ensured.session.cloudToken !== licenseSession.cloudToken) {
+            setLicenseSession(ensured.session);
+          }
+          activeToken = ensured.session.cloudToken || '';
         }
-        activeToken = ensured.session.cloudToken || '';
+        const headers: Record<string, string> = {};
+        if (activeToken) {
+          headers.Authorization = `Bearer ${activeToken}`;
+        }
+        const res = await fetch(
+          `/api/ai/quota?installationId=${encodeURIComponent(installationId)}`,
+          { headers },
+        ).catch(() => null);
+        const quotaCt = res?.headers.get('content-type') || '';
+        const qData =
+          res && res.ok && quotaCt.includes('application/json')
+            ? await res.json().catch(() => null)
+            : null;
+        if (active && qData?.quota) {
+          setQuota(qData.quota);
+        }
+      } catch {
+        if (active) {
+          setBackendAvailable(false);
+          setServerConfigured(false);
+        }
       }
-      const headers: Record<string, string> = {};
-      if (activeToken) {
-        headers.Authorization = `Bearer ${activeToken}`;
+    };
+
+    refreshAssistantState();
+
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === 'visible') {
+        const today = getTodayKeyMadagascarClient();
+        setQuota((prev) =>
+          prev.dateKey && prev.dateKey !== today
+            ? { ...prev, dateKey: today, used: 0, remaining: prev.limit }
+            : prev,
+        );
+        refreshAssistantState();
       }
-      const res = await fetch(
-        `/api/ai/quota?installationId=${encodeURIComponent(installationId)}`,
-        { headers },
-      ).catch(() => null);
-      const data = res && res.ok ? await res.json().catch(() => null) : null;
-      if (active && data?.quota) {
-        setQuota(data.quota);
-      }
-    })();
+    };
+
+    const rolloverTimer = window.setInterval(() => {
+      const today = getTodayKeyMadagascarClient();
+      setQuota((prev) => {
+        if (prev.dateKey && prev.dateKey !== today) {
+          refreshAssistantState();
+          return { ...prev, dateKey: today, used: 0, remaining: prev.limit };
+        }
+        return prev;
+      });
+    }, 60_000);
+
+    document.addEventListener('visibilitychange', handleVisibilityOrOnline);
+    window.addEventListener('online', handleVisibilityOrOnline);
 
     return () => {
       active = false;
+      window.clearInterval(rolloverTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityOrOnline);
+      window.removeEventListener('online', handleVisibilityOrOnline);
     };
   }, [installationId, cloudToken, licenseSession]);
 
@@ -334,7 +400,14 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
 
   const shopContextSummary = useMemo(() => buildShopContextSummary(state), [state]);
   const hasPersonalKey = personalApiKey.trim().length >= 20;
-  const quotaExhausted = !hasPersonalKey && quota.remaining <= 0;
+  const standaloneApkNoServer = backendAvailable === false;
+  const quotaExhausted = !hasPersonalKey && !standaloneApkNoServer && quota.remaining <= 0;
+
+  useEffect(() => {
+    if (standaloneApkNoServer && !hasPersonalKey) {
+      setKeyPanelOpen(true);
+    }
+  }, [standaloneApkNoServer, hasPersonalKey]);
 
   const handleSavePersonalKey = () => {
     const trimmed = keyDraft.trim();
@@ -441,6 +514,15 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
       return;
     }
 
+    const activeUserKey = personalApiKey.trim();
+    if (standaloneApkNoServer && activeUserKey.length < 20) {
+      setKeyPanelOpen(true);
+      setErrorMsg(
+        'Sur l’application Android autonome (APK), le quota serveur de 3 messages/jour est réservé à la version Web. Collez votre clé API Google AI Studio gratuite (AQ.... ou AIza...) dans « Guide & clé » ci-dessus pour discuter depuis l’APK.',
+      );
+      return;
+    }
+
     setErrorMsg(null);
     const userMessage: ChatMessage = {
       id: `u-${Date.now()}`,
@@ -458,9 +540,26 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
     if (!promptOverride) setInput('');
     setLoading(true);
 
-    const activeUserKey = personalApiKey.trim();
-
     try {
+      if (standaloneApkNoServer && activeUserKey.length >= 20) {
+        const directText = await callDirectGeminiWithPersonalKey(
+          activeUserKey,
+          trimmed,
+          nextHistory,
+          includeContext ? shopContextSummary : '',
+        );
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `m-${Date.now()}`,
+            role: 'model',
+            text: directText,
+            createdAt: new Date().toISOString(),
+          },
+        ]);
+        return;
+      }
+
       let activeToken = cloudToken;
       if (licenseSession.token && licenseSession.cloudEnabled !== false) {
         const ensured = await ensureValidCloudToken(licenseSession);
@@ -492,23 +591,30 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
       const contentType = response?.headers.get('content-type') || '';
       const isJsonApi = Boolean(response && contentType.includes('application/json'));
 
-      if (!isJsonApi && activeUserKey.length >= 20) {
-        // Standalone Android APK bundle without Node /api proxy: call Gemini directly using merchant's own key
-        const directText = await callDirectGeminiWithPersonalKey(
-          activeUserKey,
-          trimmed,
-          nextHistory,
-          includeContext ? shopContextSummary : '',
+      if (!isJsonApi) {
+        setBackendAvailable(false);
+        if (activeUserKey.length >= 20) {
+          const directText = await callDirectGeminiWithPersonalKey(
+            activeUserKey,
+            trimmed,
+            nextHistory,
+            includeContext ? shopContextSummary : '',
+          );
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `m-${Date.now()}`,
+              role: 'model',
+              text: directText,
+              createdAt: new Date().toISOString(),
+            },
+          ]);
+          return;
+        }
+        setKeyPanelOpen(true);
+        setErrorMsg(
+          'Sur l’application Android autonome (APK), le quota serveur de 3 messages/jour est réservé à la version Web. Collez votre clé API Google AI Studio gratuite (AQ.... ou AIza...) dans « Guide & clé » ci-dessus pour discuter depuis l’APK.',
         );
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `m-${Date.now()}`,
-            role: 'model',
-            text: directText,
-            createdAt: new Date().toISOString(),
-          },
-        ]);
         return;
       }
 
@@ -639,11 +745,19 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
         <div className="shrink-0 w-full lg:w-80 space-y-1.5 border-t lg:border-t-0 lg:border-l border-slate-200 pt-3 lg:pt-0 lg:pl-4">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium text-slate-700">
-              {hasPersonalKey ? 'Mode clé personnelle' : 'Quota inclus du jour'}
+              {hasPersonalKey
+                ? 'Mode clé personnelle'
+                : standaloneApkNoServer
+                  ? 'Mode APK autonome'
+                  : 'Quota inclus du jour'}
             </span>
             {hasPersonalKey ? (
               <span className="font-mono font-semibold text-emerald-700">
                 Clé Google AI Studio active
+              </span>
+            ) : standaloneApkNoServer ? (
+              <span className="font-mono font-semibold text-amber-700">
+                Clé API requise
               </span>
             ) : (
               <span
@@ -655,7 +769,7 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
               </span>
             )}
           </div>
-          {!hasPersonalKey && (
+          {!hasPersonalKey && !standaloneApkNoServer && (
             <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all ${
@@ -670,9 +784,11 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
           <p className="text-[11px] text-slate-500">
             {hasPersonalKey
               ? 'Messages non limités par BIZNAKA (selon votre quota Google gratuit).'
-              : `${quota.used} utilisé${quota.used > 1 ? 's' : ''} · Réinit. 00h00 (Madagascar) · ${
-                  quota.source === 'd1' ? 'D1' : 'Local'
-                }${serverConfigured === false ? ' · Clé serveur absente' : ''}`}
+              : standaloneApkNoServer
+                ? 'Les 3 messages/jour serveur concernent la version Web. Sur APK, collez votre clé Google AI Studio gratuite ci-dessous.'
+                : `${quota.used} utilisé${quota.used > 1 ? 's' : ''} · Réinit. 00h00 (Madagascar) · ${
+                    quota.source === 'd1' ? 'D1' : 'Local'
+                  }${serverConfigured === false ? ' · Clé serveur absente' : ''}`}
           </p>
         </div>
       </div>
@@ -939,7 +1055,9 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
             <span className="text-[11px] font-mono tabular-nums text-slate-500">
               {hasPersonalKey
                 ? 'Clé API personnelle active'
-                : `${quota.remaining} message${quota.remaining > 1 ? 's' : ''} restant${quota.remaining > 1 ? 's' : ''} aujourd’hui${quota.source === 'd1' ? ' (D1)' : ''}`}
+                : standaloneApkNoServer
+                  ? 'Mode APK · Ajoutez votre clé Google AI Studio'
+                  : `${quota.remaining} message${quota.remaining > 1 ? 's' : ''} restant${quota.remaining > 1 ? 's' : ''} aujourd’hui${quota.source === 'd1' ? ' (D1)' : ''}`}
             </span>
           </div>
         </form>

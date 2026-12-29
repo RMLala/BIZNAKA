@@ -87,7 +87,129 @@ jobs:
           text = re.sub(r'minSdkVersion\s+(?:rootProject\.ext\.minSdkVersion|\d+)', 'minSdkVersion 29', text)
           text = re.sub(r'targetSdkVersion\s+(?:rootProject\.ext\.targetSdkVersion|\d+)', 'targetSdkVersion 36', text)
           text = re.sub(r'compileSdk(?:\s+|=)(?:rootProject\.ext\.compileSdkVersion|\d+)', 'compileSdk 36', text)
+          if "androidx.biometric:biometric" not in text:
+              text = re.sub(
+                  r'(dependencies\s*\{)',
+                  r'\1\n    implementation "androidx.biometric:biometric:1.1.0"',
+                  text,
+                  count=1,
+              )
           gradle_file.write_text(text, encoding="utf-8")
+
+          java_pkg_dir = Path("android/app/src/main/java/mg/biznaka/premium")
+          java_pkg_dir.mkdir(parents=True, exist_ok=True)
+
+          (java_pkg_dir / "BiznakaBiometricPlugin.java").write_text(
+              '''package mg.biznaka.premium;
+
+import androidx.annotation.NonNull;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.concurrent.Executor;
+
+@CapacitorPlugin(name = "BiznakaBiometric")
+public class BiznakaBiometricPlugin extends Plugin {
+
+    private static final int ALLOWED =
+        BiometricManager.Authenticators.BIOMETRIC_STRONG
+        | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+
+    @PluginMethod
+    public void checkAvailability(PluginCall call) {
+        BiometricManager manager = BiometricManager.from(getContext());
+        int status = manager.canAuthenticate(ALLOWED);
+        JSObject res = new JSObject();
+        res.put("available", status == BiometricManager.BIOMETRIC_SUCCESS);
+        res.put("status", status);
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void authenticate(PluginCall call) {
+        String title = call.getString("title", "Déverrouiller BIZNAKA");
+        String subtitle = call.getString("subtitle", "Confirmez votre empreinte ou visage");
+        String negativeText = call.getString("negativeButtonText", "Annuler");
+        if (negativeText == null || negativeText.trim().isEmpty()) {
+            negativeText = "Annuler";
+        }
+        final String finalTitle = title;
+        final String finalSubtitle = subtitle;
+        final String finalNegative = negativeText;
+
+        getActivity().runOnUiThread(() -> {
+            try {
+                Executor executor = ContextCompat.getMainExecutor(getContext());
+                BiometricPrompt prompt = new BiometricPrompt(
+                    getActivity(),
+                    executor,
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                            super.onAuthenticationSucceeded(result);
+                            JSObject res = new JSObject();
+                            res.put("success", true);
+                            call.resolve(res);
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                            super.onAuthenticationError(errorCode, errString);
+                            JSObject res = new JSObject();
+                            res.put("success", false);
+                            res.put("error", errString.toString());
+                            call.resolve(res);
+                        }
+
+                        @Override
+                        public void onAuthenticationFailed() {
+                            super.onAuthenticationFailed();
+                        }
+                    }
+                );
+
+                BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                    .setTitle(finalTitle)
+                    .setSubtitle(finalSubtitle)
+                    .setNegativeButtonText(finalNegative)
+                    .setAllowedAuthenticators(ALLOWED)
+                    .build();
+
+                prompt.authenticate(promptInfo);
+            } catch (Exception e) {
+                JSObject res = new JSObject();
+                res.put("success", false);
+                res.put("error", e.getMessage());
+                call.resolve(res);
+            }
+        });
+    }
+}
+''',
+              encoding="utf-8",
+          )
+
+          (java_pkg_dir / "MainActivity.java").write_text(
+              '''package mg.biznaka.premium;
+
+import android.os.Bundle;
+import com.getcapacitor.BridgeActivity;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(BiznakaBiometricPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}
+''',
+              encoding="utf-8",
+          )
           PY
 
       - name: Generate full-bleed adaptive icons via Pillow

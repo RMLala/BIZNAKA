@@ -118,6 +118,7 @@ async function readAiQuotaFromD1(
         headers: { Authorization: `Bearer ${cloudToken}` },
       },
     );
+    if (upstream.status === 404) return { ok: true, revision: 0, used: 0 };
     if (!upstream.ok) return { ok: false, revision: 0, used: 0 };
     const data = await safeReadJson(upstream);
     const revision = typeof data.revision === 'number' ? data.revision : 0;

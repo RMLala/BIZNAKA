@@ -13,8 +13,11 @@ const PRESETS: PeriodPreset[] = [
   'today',
   '7d',
   '30d',
+  '90d',
+  '6m',
   'this_month',
   'last_month',
+  'this_year',
   'custom',
 ];
 
