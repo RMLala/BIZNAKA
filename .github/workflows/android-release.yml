@@ -10,8 +10,6 @@ permissions:
   contents: write
 
 env:
-  APP_VERSION_NAME: "2.4.0"
-  APP_VERSION_CODE: "240"
   ANDROID_MIN_SDK: "29"
   ANDROID_TARGET_SDK: "36"
   ANDROID_COMPILE_SDK: "36"
@@ -25,6 +23,49 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Resolve version from GitHub tag or src/lib/version.ts
+        run: |
+          python3 - <<'PY'
+          import os, re, json
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          ref = os.environ.get("GITHUB_REF", "")
+          version_file = Path("src/lib/version.ts")
+          version_text = version_file.read_text(encoding="utf-8")
+
+          tag_match = re.match(r"^refs/tags/v(\d+\.\d+(?:\.\d+)?)$", ref)
+          if tag_match:
+              ver_name = tag_match.group(1)
+              if ver_name.count(".") == 1:
+                  ver_name = f"{ver_name}.0"
+          else:
+              m = re.search(r"APP_VERSION\s*=\s*['\"]([^'\"]+)['\"]", version_text)
+              ver_name = m.group(1) if m else "2.5.0"
+
+          parts = [int(p) for p in re.findall(r"\d+", ver_name)[:3]]
+          while len(parts) < 3:
+              parts.append(0)
+          ver_code = str(max(250, parts[0] * 100 + parts[1] * 10 + parts[2]))
+
+          # Sync src/lib/version.ts & package.json so APK Web bundle matches tag/release
+          today_str = datetime.now(timezone.utc).strftime("%d/%m/%Y")
+          updated_vt = re.sub(r"(APP_VERSION\s*=\s*)['\"][^'\"]+['\"]", rf"\1'{ver_name}'", version_text)
+          updated_vt = re.sub(r"(APP_BUILD_DATE\s*=\s*)['\"][^'\"]+['\"]", rf"\1'{today_str}'", updated_vt)
+          version_file.write_text(updated_vt, encoding="utf-8")
+
+          pkg_file = Path("package.json")
+          pkg_data = json.loads(pkg_file.read_text(encoding="utf-8"))
+          pkg_data["version"] = ver_name
+          pkg_file.write_text(json.dumps(pkg_data, indent=2) + "\n", encoding="utf-8")
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as gh_env:
+              gh_env.write(f"APP_VERSION_NAME={ver_name}\n")
+              gh_env.write(f"APP_VERSION_CODE={ver_code}\n")
+
+          print(f"Resolved BIZNAKA version: v{ver_name} (versionCode {ver_code})")
+          PY
 
       - name: Setup Node.js 22 (sans cache npm)
         uses: actions/setup-node@v4
@@ -83,8 +124,11 @@ jobs:
 
           gradle_file = Path("android/app/build.gradle")
           text = gradle_file.read_text(encoding="utf-8")
-          text = re.sub(r'versionCode\s+\d+', 'versionCode 240', text)
-          text = re.sub(r'versionName\s+"[^"]+"', 'versionName "2.4.0"', text)
+          import os
+          ver_code = os.environ.get("APP_VERSION_CODE", "250")
+          ver_name = os.environ.get("APP_VERSION_NAME", "2.5.0")
+          text = re.sub(r'versionCode\s+\d+', f'versionCode {ver_code}', text)
+          text = re.sub(r'versionName\s+"[^"]+"', f'versionName "{ver_name}"', text)
           text = re.sub(r'minSdkVersion\s+(?:rootProject\.ext\.minSdkVersion|\d+)', 'minSdkVersion 29', text)
           text = re.sub(r'targetSdkVersion\s+(?:rootProject\.ext\.targetSdkVersion|\d+)', 'targetSdkVersion 36', text)
           text = re.sub(r'compileSdk(?:\s+|=)(?:rootProject\.ext\.compileSdkVersion|\d+)', 'compileSdk 36', text)
@@ -363,7 +407,7 @@ jobs:
       - name: Upload signed APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BIZNAKA-Premium-v2.4.0-Android-Signed
+          name: BIZNAKA-Premium-v${{ env.APP_VERSION_NAME }}-Android-Signed
           path: ${{ env.SIGNED_APK_PATH }}
           if-no-files-found: error
           retention-days: 30
