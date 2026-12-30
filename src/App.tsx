@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
+  CalendarClock,
   Globe,
   LayoutDashboard,
   Lock,
@@ -47,12 +48,19 @@ import type {
   TreasuryDirection,
 } from './types/biznaka';
 import { INITIAL_STATE, MERCHANT_AVATAR_URL } from './data/seed';
-import { getOrderRemaining, getOrderTotal, getPurchaseUnitLandedCostAr } from './lib/format';
+import {
+  formatDateShort,
+  formatDateTime,
+  getOrderRemaining,
+  getOrderTotal,
+  getPurchaseUnitLandedCostAr,
+} from './lib/format';
 import { I18nProvider, type TranslationKey, useI18n } from './lib/i18n';
 import { loadSecurityConfig } from './lib/security';
 import {
   buildLightSnapshotForD1,
   ensureValidCloudToken,
+  getLicenseExpiryInfo,
   isLicenseSessionActive,
   isLicenseSessionExpired,
   loadLicenseSession,
@@ -166,6 +174,8 @@ export default function App() {
   const licenseExpired = isLicenseSessionExpired(licenseSession);
   const effectiveReadOnly = readOnlyMode || !licenseActive;
   const activeLang: AppLanguage = state.settings.language === 'mg' ? 'mg' : 'fr';
+  const activeLangRef = useRef(activeLang);
+  activeLangRef.current = activeLang;
 
   useEffect(() => {
     saveLocalState(state);
@@ -282,9 +292,13 @@ export default function App() {
         setReadOnlyMode(true);
         setToast({
           message:
-            res.revoked || res.invalid
-              ? 'Licence révoquée ou appareil désactivé — passage en mode consultation & sauvegarde.'
-              : 'Licence ou essai expiré — passage en mode consultation & sauvegarde.',
+            activeLangRef.current === 'mg'
+              ? res.revoked || res.invalid
+                ? 'Licence nofoanana na fitaovana nesorina — mijery & mitahiry ihany sisa.'
+                : 'Tapitra ny licence na ny andrana — mijery & mitahiry ihany sisa.'
+              : res.revoked || res.invalid
+                ? 'Licence révoquée ou appareil désactivé — passage en mode consultation & sauvegarde.'
+                : 'Licence ou essai expiré — passage en mode consultation & sauvegarde.',
           canUndo: false,
         });
       }
@@ -363,7 +377,9 @@ export default function App() {
   const blockReadOnly = () => {
     setToast({
       message:
-        'Mode lecture seule : licence inactive ou expirée. Consultation, export CSV et sauvegarde JSON restent disponibles.',
+        activeLang === 'mg'
+          ? 'Fijerena ihany : tsy mavitrika na tapitra ny licence. Mbola azo atao ny mijery, CSV ary fitahirizana JSON.'
+          : 'Mode lecture seule : licence inactive ou expirée. Consultation, export CSV et sauvegarde JSON restent disponibles.',
       canUndo: false,
     });
   };
@@ -379,7 +395,10 @@ export default function App() {
       if (allowUndo) {
         setUndoStack((stack) => [...stack.slice(-(MAX_UNDO_HISTORY - 1)), prev]);
         setRedoStack([]);
-        setToast({ message: 'Modification enregistrée.', canUndo: true });
+        setToast({
+          message: activeLang === 'mg' ? 'Voatahiry ny fanovana.' : 'Modification enregistrée.',
+          canUndo: true,
+        });
       }
       return next;
     });
@@ -392,7 +411,13 @@ export default function App() {
     setUndoStack((stack) => stack.slice(0, -1));
     setRedoStack((stack) => [...stack.slice(-(MAX_UNDO_HISTORY - 1)), state]);
     setState(previous);
-    setToast({ message: 'Dernière action annulée et état restauré.', canUndo: false });
+    setToast({
+      message:
+        activeLang === 'mg'
+          ? 'Nofoanana ny hetsika farany ary naverina ny teo aloha.'
+          : 'Dernière action annulée et état restauré.',
+      canUndo: false,
+    });
   };
 
   const handleRedo = () => {
@@ -401,7 +426,10 @@ export default function App() {
     setRedoStack((stack) => stack.slice(0, -1));
     setUndoStack((stack) => [...stack.slice(-(MAX_UNDO_HISTORY - 1)), state]);
     setState(next);
-    setToast({ message: 'Action rétablie.', canUndo: true });
+    setToast({
+      message: activeLang === 'mg' ? 'Naverina natao ny hetsika.' : 'Action rétablie.',
+      canUndo: true,
+    });
   };
 
   const ownerAvatar = state.settings.ownerAvatarUrl || MERCHANT_AVATAR_URL;
@@ -889,7 +917,12 @@ export default function App() {
       },
       updatedAt: new Date().toISOString(),
     }));
-    notify('Données d’exemple Atelier Soa Tana chargées.', true);
+    notify(
+      activeLang === 'mg'
+        ? 'Tafiditra ny angona ohatra Atelier Soa Tana.'
+        : 'Données d’exemple Atelier Soa Tana chargées.',
+      true,
+    );
   };
   const handleClearAllData = ({ resetCatalogConfig }: { resetCatalogConfig: boolean }) => {
     if (effectiveReadOnly) {
@@ -911,7 +944,12 @@ export default function App() {
       manualDebts: [],
       updatedAt: new Date().toISOString(),
     }));
-    notify('Toutes les données métier ont été effacées (Annuler disponible).', true);
+    notify(
+      activeLang === 'mg'
+        ? 'Voafafa avokoa ny angona asa rehetra (azo averina).'
+        : 'Toutes les données métier ont été effacées (Annuler disponible).',
+      true,
+    );
   };
 
   const handleLicenseSessionChange = (next: LicenseSession) => {
@@ -1178,7 +1216,8 @@ function AppShell(props: {
   activeLang: AppLanguage;
   onChangeLanguage: (lang: AppLanguage) => void;
 }) {
-  const { t } = useI18n();
+  const { t, pick } = useI18n();
+  const [expiryBannerDismissed, setExpiryBannerDismissed] = useState(false);
   const {
     state,
     activeSection,
@@ -1266,6 +1305,8 @@ function AppShell(props: {
     onChangeLanguage,
   } = props;
 
+  const expiryInfo = getLicenseExpiryInfo(licenseSession, 7);
+
   return (
     <div className="min-h-[100dvh] w-full overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
       {/* Desktop Sidebar */}
@@ -1309,7 +1350,7 @@ function AppShell(props: {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-100 space-y-3">
+        <div className="p-4 border-t border-slate-100 space-y-2.5">
           <button
             type="button"
             onClick={() => handleNavigate('settings')}
@@ -1330,6 +1371,35 @@ function AppShell(props: {
               </p>
             </div>
           </button>
+          <button
+            type="button"
+            onClick={() => handleNavigate('settings')}
+            className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] border transition-colors ${
+              expiryInfo.isExpired
+                ? 'border-rose-200 bg-rose-50 text-rose-800'
+                : expiryInfo.isExpiringSoon
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1.5 truncate">
+              <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">
+                {expiryInfo.isExpired
+                  ? pick('Licence expirée', 'Tapitra ny licence')
+                  : expiryInfo.isPerpetual
+                    ? pick('Licence illimitée', 'Licence tsy voafetra')
+                    : expiryInfo.expiresAt
+                      ? `${licenseSession.kind === 'trial' ? pick('Essai', 'Andrana') : pick('Exp.', 'Tap.')} ${formatDateShort(expiryInfo.expiresAt)}`
+                      : pick('Licence inactive', 'Tsy mbola mavitrika')}
+              </span>
+            </span>
+            {expiryInfo.daysRemaining !== null && !expiryInfo.isExpired && (
+              <span className="font-mono font-semibold shrink-0">
+                {expiryInfo.daysRemaining} {pick('j', 'a')}
+              </span>
+            )}
+          </button>
         </div>
       </aside>
 
@@ -1343,7 +1413,7 @@ function AppShell(props: {
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
-                aria-label="Fermer le menu"
+                aria-label={t('action_close')}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1376,7 +1446,30 @@ function AppShell(props: {
                 );
               })}
             </nav>
-            <div className="p-3 border-t border-slate-100 shrink-0">
+            <div className="p-3 border-t border-slate-100 shrink-0 space-y-2">
+              <button
+                type="button"
+                onClick={() => handleNavigate('settings')}
+                className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-700"
+              >
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <CalendarClock className="w-3.5 h-3.5 text-[#0F4C3A] shrink-0" />
+                  <span className="truncate">
+                    {expiryInfo.isExpired
+                      ? pick('Licence expirée', 'Tapitra ny licence')
+                      : expiryInfo.isPerpetual
+                        ? pick('Licence illimitée', 'Licence tsy voafetra')
+                        : expiryInfo.expiresAt
+                          ? `${pick('Expire le', 'Tapitra ny')} ${formatDateShort(expiryInfo.expiresAt)}`
+                          : pick('Licence à activer', 'Mila licence')}
+                  </span>
+                </span>
+                {expiryInfo.daysRemaining !== null && !expiryInfo.isExpired && (
+                  <span className="font-mono font-semibold text-[#0F4C3A] shrink-0">
+                    {expiryInfo.daysRemaining} {pick('j', 'andro')}
+                  </span>
+                )}
+              </button>
               <PWAInstallButton className="w-full" />
             </div>
           </div>
@@ -1392,7 +1485,7 @@ function AppShell(props: {
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden p-2 -ml-1.5 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0"
-              aria-label="Ouvrir le menu"
+              aria-label={t('action_open_menu')}
             >
               <Menu className="w-5 h-5" />
             </button>
@@ -1483,7 +1576,8 @@ function AppShell(props: {
         {availableUpdate?.hasUpdate && !updateBannerDismissed && (
           <div className="bg-[var(--accent)] text-white px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
             <p className="leading-snug">
-              <strong>{t('update_banner_android')}</strong> v{availableUpdate.latestVersion} (actuelle v{APP_VERSION})
+              <strong>{t('update_banner_android')}</strong> v{availableUpdate.latestVersion} (
+              {pick('actuelle', 'ankehitriny')} v{APP_VERSION})
             </p>
             <div className="flex items-center gap-2 shrink-0">
               <a
@@ -1529,6 +1623,63 @@ function AppShell(props: {
             >
               {t('readonly_cta')}
             </button>
+          </div>
+        )}
+
+        {/* Advance license / trial expiration reminder banner (<= 7 days left) */}
+        {!effectiveReadOnly && expiryInfo.isExpiringSoon && !expiryBannerDismissed && expiryInfo.expiresAt && (
+          <div
+            className={`border-b px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs no-print ${
+              (expiryInfo.daysRemaining ?? 7) <= 2
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <CalendarClock
+                className={`w-4 h-4 shrink-0 ${
+                  (expiryInfo.daysRemaining ?? 7) <= 2 ? 'text-rose-600' : 'text-amber-600'
+                }`}
+              />
+              <p className="leading-snug">
+                <strong>
+                  {licenseSession.kind === 'trial'
+                    ? pick('Essai gratuit', 'Andrana maimaim-poana')
+                    : pick('Rappel d’expiration', 'Fampahatsiahivana licence')}
+                  {' : '}
+                </strong>
+                {(expiryInfo.hoursRemaining ?? 0) <= 48
+                  ? pick(
+                      `expire dans ${expiryInfo.hoursRemaining} h (le ${formatDateTime(expiryInfo.expiresAt)}).`,
+                      `tapitra afaka ${expiryInfo.hoursRemaining} ora (ny ${formatDateTime(expiryInfo.expiresAt)}).`,
+                    )
+                  : pick(
+                      `expire dans ${expiryInfo.daysRemaining} jour(s) — le ${formatDateTime(expiryInfo.expiresAt)}.`,
+                      `tapitra afaka ${expiryInfo.daysRemaining} andro — ny ${formatDateTime(expiryInfo.expiresAt)}.`,
+                    )}
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => handleNavigate('settings')}
+                className={`px-3 py-1 rounded-md font-semibold text-white whitespace-nowrap ${
+                  (expiryInfo.daysRemaining ?? 7) <= 2
+                    ? 'bg-rose-700 hover:bg-rose-800'
+                    : 'bg-amber-600 hover:bg-amber-700'
+                }`}
+              >
+                {pick('Voir / Renouveler', 'Hijery / Hanavao')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setExpiryBannerDismissed(true)}
+                className="p-1 rounded hover:bg-black/5"
+                aria-label={t('action_close')}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -1690,7 +1841,7 @@ function AppShell(props: {
 
       {/* Fixed Mobile Bottom Navigation Bar */}
       <nav
-        aria-label="Navigation principale"
+        aria-label={pick('Navigation principale', 'Fitetezana fototra')}
         className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white border-t border-slate-200 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-0.5 no-print"
       >
         {MOBILE_PRIMARY_NAV.map((item) => {

@@ -30,7 +30,7 @@ import type {
   ShopSettings,
 } from '../types/biznaka';
 import { MERCHANT_AVATAR_URL } from '../data/seed';
-import { THEME_OPTIONS, formatBytes, formatDateTime } from '../lib/format';
+import { THEME_OPTIONS, formatBytes, formatDateTime, getThemeOptionCopy } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import {
   checkGitHubReleaseUpdate,
@@ -52,6 +52,7 @@ import {
   downloadBackupFromR2,
   fetchCloudConfigStatus,
   fetchCloudQuota,
+  getLicenseExpiryInfo,
   listCloudFiles,
   loadLicenseSession,
   normalizeState,
@@ -98,7 +99,7 @@ export function SettingsCloudView({
   onLicenseSessionChange,
   onNotify,
 }: SettingsCloudViewProps) {
-  const { t, lang } = useI18n();
+  const { t, lang, pick } = useI18n();
   const [form, setForm] = useState<ShopSettings>(state.settings);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
@@ -735,16 +736,20 @@ export function SettingsCloudView({
 
   const displayAvatar = form.ownerAvatarUrl || MERCHANT_AVATAR_URL;
   const activeTheme: AppTheme = form.theme || 'emerald';
+  const expiryInfo = getLicenseExpiryInfo(session, 7);
 
   return (
     <div className="space-y-8">
       <div className="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Paramètres, sécurité & Cloudflare
+            {pick('Paramètres, sécurité & Cloudflare', 'Fandrindrana, fiarovana & Cloudflare')}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Profil propriétaire, thèmes premium, verrouillage PIN/biométrie, sauvegardes locales & Cloudflare D1 (base de données) / R2 (fichiers & photos).
+            {pick(
+              'Profil propriétaire, thèmes premium, verrouillage PIN/biométrie, licence & sauvegardes Cloudflare D1/R2.',
+              'Mombamomba ny tompony, endrika, kaody PIN/biométrie, licence & fitahirizana Cloudflare D1/R2.',
+            )}
           </p>
         </div>
         <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
@@ -792,14 +797,29 @@ export function SettingsCloudView({
           <div>
             <h2 className="text-base font-semibold text-slate-900">{t('activity_title')}</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Adapte le catalogue et les commandes aux biens physiques (import Chine / locaux), aux services, ou aux deux.
+              {pick(
+                'Adapte le catalogue et les commandes aux biens physiques (import Chine / locaux), aux services, ou aux deux.',
+                'Mampifanaraka ny vokatra sy baiko amin’ny entana (Sina / eto an-toerana), serivisy, na izy roa miaraka.',
+              )}
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             {([
-              { id: 'biens' as BusinessActivity, label: t('activity_biens'), sub: 'Stock, Chine & local' },
-              { id: 'services' as BusinessActivity, label: t('activity_services'), sub: 'Sans stock ni fret' },
-              { id: 'mixte' as BusinessActivity, label: t('activity_mixte'), sub: 'Les deux ensemble' },
+              {
+                id: 'biens' as BusinessActivity,
+                label: t('activity_biens'),
+                sub: pick('Stock, Chine & local', 'Tahiry, Sina & an-toerana'),
+              },
+              {
+                id: 'services' as BusinessActivity,
+                label: t('activity_services'),
+                sub: pick('Sans stock ni fret', 'Tsy misy tahiry na cargo'),
+              },
+              {
+                id: 'mixte' as BusinessActivity,
+                label: t('activity_mixte'),
+                sub: pick('Les deux ensemble', 'Izy roa miaraka'),
+              },
             ]).map((item) => {
               const selected = (form.businessActivity || 'mixte') === item.id;
               return (
@@ -827,20 +847,24 @@ export function SettingsCloudView({
         <div className="flex items-center gap-2.5">
           <Palette className="w-5 h-5 text-[#0F4C3A]" />
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Thème visuel premium</h2>
+            <h2 className="text-base font-semibold text-slate-900">{t('settings_theme_title')}</h2>
             <p className="text-xs text-slate-500">
-              Application immédiate sur tous les modules, graphiques et l’écran de verrouillage.
+              {pick(
+                'Application immédiate sur tous les modules, graphiques et l’écran de verrouillage.',
+                'Miova avy hatrany amin’ny efijery sy tabilao ary hidin-efijery rehetra.',
+              )}
             </p>
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {THEME_OPTIONS.map((t) => {
-            const selected = activeTheme === t.id;
+          {THEME_OPTIONS.map((themeOpt) => {
+            const selected = activeTheme === themeOpt.id;
+            const copy = getThemeOptionCopy(themeOpt.id, lang);
             return (
               <button
-                key={t.id}
+                key={themeOpt.id}
                 type="button"
-                onClick={() => handleSelectTheme(t.id)}
+                onClick={() => handleSelectTheme(themeOpt.id)}
                 className={`p-4 rounded-xl border text-left transition-all flex flex-col gap-3 ${
                   selected
                     ? 'border-[#0F4C3A] ring-2 ring-[#0F4C3A]/15 bg-[#ECF4F1]/40'
@@ -849,7 +873,7 @@ export function SettingsCloudView({
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center -space-x-1.5">
-                    {t.swatches.map((hex, i) => (
+                    {themeOpt.swatches.map((hex, i) => (
                       <span
                         key={i}
                         className="w-5 h-5 rounded-full border-2 border-white shadow-sm"
@@ -860,8 +884,8 @@ export function SettingsCloudView({
                   {selected && <Check className="w-4 h-4 text-[#0F4C3A]" />}
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-slate-900">{t.label}</p>
-                  <p className="text-[11px] text-slate-500 mt-0.5">{t.description}</p>
+                  <p className="text-sm font-semibold text-slate-900">{copy.label}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{copy.description}</p>
                 </div>
               </button>
             );
@@ -878,10 +902,13 @@ export function SettingsCloudView({
           >
             <div className="border-b border-slate-100 pb-4">
               <h2 className="text-base font-semibold text-slate-900">
-                Profil propriétaire & boutique
+                {t('settings_profile_title')}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Utilisé sur l’écran de verrouillage, le menu, les messages clients et les reçus.
+                {pick(
+                  'Utilisé sur l’écran de verrouillage, le menu, les messages clients et les reçus.',
+                  'Ampiasaina amin’ny hidin-efijery, menu, hafatra ho an’ny mpanjifa ary taratasy fandraisam-bola.',
+                )}
               </p>
             </div>
 
@@ -895,12 +922,18 @@ export function SettingsCloudView({
               />
               <div className="flex-1 min-w-0 space-y-1">
                 <p className="text-sm font-medium text-slate-900">
-                  Photo du propriétaire (compressée auto)
+                  {pick('Photo du propriétaire (compressée auto)', 'Sarin’ny tompony (akelezina ho azy)')}
                 </p>
                 <p className="text-xs text-slate-500">
                   {form.ownerAvatarUrl
-                    ? `Photo personnalisée · ~${form.ownerAvatarSizeKb || 14} Ko (carré 256×256 JPEG)`
-                    : 'Portrait par défaut. Importez votre photo : compression automatique (~10–20 Ko).'}
+                    ? pick(
+                        `Photo personnalisée · ~${form.ownerAvatarSizeKb || 14} Ko (carré 256×256 JPEG)`,
+                        `Sary manokana · ~${form.ownerAvatarSizeKb || 14} Ko (efamira 256×256 JPEG)`,
+                      )
+                    : pick(
+                        'Portrait par défaut. Importez votre photo : compression automatique (~10–20 Ko).',
+                        'Sary tsotra. Ampidiro ny sarinao : akelezina ho azy (~10–20 Ko).',
+                      )}
                 </p>
                 <div className="flex flex-wrap items-center gap-2 pt-1.5">
                   <button
@@ -910,7 +943,7 @@ export function SettingsCloudView({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] disabled:opacity-50"
                   >
                     <Camera className="w-3.5 h-3.5" />
-                    {avatarBusy ? 'Compression...' : 'Changer la photo'}
+                    {avatarBusy ? pick('Compression...', 'Manakely...') : pick('Changer la photo', 'Hanova ny sary')}
                   </button>
                   {form.ownerAvatarUrl && (
                     <button
@@ -919,7 +952,7 @@ export function SettingsCloudView({
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-200 bg-white text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50"
                     >
                       <RotateCcw className="w-3 h-3" />
-                      Réinitialiser
+                      {pick('Réinitialiser', 'Avereno')}
                     </button>
                   )}
                   <input
@@ -935,7 +968,7 @@ export function SettingsCloudView({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Nom de la boutique</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Nom de la boutique', 'Anaran’ny tranobarotra')}</span>
                 <input
                   type="text"
                   value={form.shopName}
@@ -944,7 +977,7 @@ export function SettingsCloudView({
                 />
               </label>
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Responsable</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Responsable', 'Tompon’andraikitra')}</span>
                 <input
                   type="text"
                   value={form.ownerName}
@@ -953,7 +986,7 @@ export function SettingsCloudView({
                 />
               </label>
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Téléphone principal</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Téléphone principal', 'Finday voalohany')}</span>
                 <input
                   type="text"
                   value={form.phone}
@@ -962,7 +995,7 @@ export function SettingsCloudView({
                 />
               </label>
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Ville</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Ville', 'Tanàna')}</span>
                 <input
                   type="text"
                   value={form.city}
@@ -972,7 +1005,7 @@ export function SettingsCloudView({
               </label>
               <label className="block space-y-1.5 sm:col-span-2">
                 <span className="text-xs font-medium text-slate-700">
-                  Adresse physique / point de retrait
+                  {pick('Adresse physique / point de retrait', 'Adiresy / toerana fakana entana')}
                 </span>
                 <input
                   type="text"
@@ -985,7 +1018,7 @@ export function SettingsCloudView({
 
             <div className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4">
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Numéro MVola</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Numéro MVola', 'Laharana MVola')}</span>
                 <input
                   type="text"
                   value={form.mvolaNumber}
@@ -1015,7 +1048,7 @@ export function SettingsCloudView({
 
             <div className="pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-4">
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Compte bancaire</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Compte bancaire', 'Kaonty banky')}</span>
                 <input
                   type="text"
                   value={form.bankAccount}
@@ -1024,7 +1057,7 @@ export function SettingsCloudView({
                 />
               </label>
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Taux 1 CNY → Ar</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Taux 1 CNY → Ar', 'Sanda 1 CNY → Ar')}</span>
                 <input
                   type="number"
                   min={1}
@@ -1036,7 +1069,7 @@ export function SettingsCloudView({
                 />
               </label>
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Taux 1 USD → Ar</span>
+                <span className="text-xs font-medium text-slate-700">{pick('Taux 1 USD → Ar', 'Sanda 1 USD → Ar')}</span>
                 <input
                   type="number"
                   min={1}
@@ -1051,7 +1084,7 @@ export function SettingsCloudView({
 
             <label className="block space-y-1.5">
               <span className="text-xs font-medium text-slate-700">
-                Pied de reçu / politique d’échange
+                {pick('Pied de reçu / politique d’échange', 'Tenin’ny rosia / fepetra fanakalozana')}
               </span>
               <input
                 type="text"
@@ -1066,7 +1099,7 @@ export function SettingsCloudView({
                 type="submit"
                 className="py-2 px-5 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap"
               >
-                Enregistrer la boutique
+                {pick('Enregistrer la boutique', 'Tehirizo ny tranobarotra')}
               </button>
             </div>
           </form>
@@ -1078,10 +1111,13 @@ export function SettingsCloudView({
                 <Lock className="w-5 h-5 text-[#0F4C3A] shrink-0 mt-0.5" />
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    Sécurité : code PIN 4 chiffres & biométrie
+                    {t('settings_security_title')}
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Stocké localement via empreinte SHA-256 salée avec blocage anti-essai (5 essais → 30 s).
+                    {pick(
+                      'Stocké localement via empreinte SHA-256 salée avec blocage anti-essai (5 essais → 30 s).',
+                      'Voatahiry eto an-toerana amin’ny SHA-256 miaraka amin’ny fiarovana (fanandramana 5 → 30 s).',
+                    )}
                   </p>
                 </div>
               </div>
@@ -1092,7 +1128,7 @@ export function SettingsCloudView({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 text-xs font-medium text-slate-800 rounded-lg hover:bg-slate-50"
                 >
                   <Lock className="w-3.5 h-3.5 text-[#0F4C3A]" />
-                  Verrouiller maintenant
+                  {pick('Verrouiller maintenant', 'Hidio izao')}
                 </button>
               )}
             </div>
@@ -1100,7 +1136,9 @@ export function SettingsCloudView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
               <form onSubmit={handleSavePin} className="space-y-3">
                 <p className="text-xs font-semibold text-slate-800">
-                  {securityConfig.pinHash ? 'Modifier le code PIN' : 'Créer un code PIN (4 chiffres)'}
+                  {securityConfig.pinHash
+                    ? pick('Modifier le code PIN', 'Hanova kaody PIN')
+                    : pick('Créer un code PIN (4 chiffres)', 'Mamorona kaody PIN (isa 4)')}
                 </p>
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -1110,7 +1148,7 @@ export function SettingsCloudView({
                     pattern="\d{4}"
                     value={pinDraft}
                     onChange={(e) => setPinDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="Nouveau PIN"
+                    placeholder={pick('Nouveau PIN', 'PIN vaovao')}
                     className="px-3 py-2 text-sm font-mono text-center tracking-[0.3em] border border-slate-200 rounded-lg"
                   />
                   <input
@@ -1120,7 +1158,7 @@ export function SettingsCloudView({
                     pattern="\d{4}"
                     value={pinConfirm}
                     onChange={(e) => setPinConfirm(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="Confirmer"
+                    placeholder={pick('Confirmer', 'Hamafiso')}
                     className="px-3 py-2 text-sm font-mono text-center tracking-[0.3em] border border-slate-200 rounded-lg"
                   />
                 </div>
@@ -1129,7 +1167,9 @@ export function SettingsCloudView({
                     type="submit"
                     className="px-3.5 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
                   >
-                    {securityConfig.pinHash ? 'Mettre à jour PIN' : 'Activer PIN'}
+                    {securityConfig.pinHash
+                      ? pick('Mettre à jour PIN', 'Havaozy ny PIN')
+                      : pick('Activer PIN', 'Alefaso ny PIN')}
                   </button>
                   {securityConfig.pinHash && (
                     <button
@@ -1137,7 +1177,7 @@ export function SettingsCloudView({
                       onClick={handleRemovePin}
                       className="px-3 py-2 text-xs font-medium text-rose-700 hover:underline"
                     >
-                      Désactiver verrouillage
+                      {pick('Désactiver verrouillage', 'Esory ny hidin-efijery')}
                     </button>
                   )}
                 </div>
@@ -1146,18 +1186,18 @@ export function SettingsCloudView({
               <div className="space-y-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-semibold text-slate-800">
-                    Verrouillage automatique
+                    {pick('Verrouillage automatique', 'Fihidiana mandeha ho azy')}
                   </span>
                   <select
                     value={securityConfig.autoLockMinutes}
                     onChange={(e) => handleAutoLockChange(Number(e.target.value))}
                     className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white"
                   >
-                    <option value={0}>Désactivé (manuel uniquement)</option>
-                    <option value={1}>Après 1 minute d’inactivité</option>
-                    <option value={5}>Après 5 minutes d’inactivité</option>
-                    <option value={15}>Après 15 minutes d’inactivité</option>
-                    <option value={30}>Après 30 minutes d’inactivité</option>
+                    <option value={0}>{pick('Désactivé (manuel uniquement)', 'Tsy mandeha (tanana ihany)')}</option>
+                    <option value={1}>{pick('Après 1 minute d’inactivité', 'Rehefa tsy miasa 1 minitra')}</option>
+                    <option value={5}>{pick('Après 5 minutes d’inactivité', 'Rehefa tsy miasa 5 minitra')}</option>
+                    <option value={15}>{pick('Après 15 minutes d’inactivité', 'Rehefa tsy miasa 15 minitra')}</option>
+                    <option value={30}>{pick('Après 30 minutes d’inactivité', 'Rehefa tsy miasa 30 minitra')}</option>
                   </select>
                 </label>
 
@@ -1169,10 +1209,10 @@ export function SettingsCloudView({
                 >
                   <Fingerprint className="w-4 h-4 text-[#0F4C3A]" />
                   {securityConfig.biometricEnabled
-                    ? 'Désactiver empreinte / Face ID'
+                    ? pick('Désactiver empreinte / Face ID', 'Atsaharo ny dian-tanana / Face ID')
                     : bioAvailable
-                      ? 'Activer empreinte / Face ID'
-                      : 'Biométrie non configurée sur cet appareil'}
+                      ? pick('Activer empreinte / Face ID', 'Alefaso ny dian-tanana / Face ID')
+                      : pick('Biométrie non configurée sur cet appareil', 'Tsy mbola voarindra amin’ity fitaovana ity ny biométrie')}
                 </button>
               </div>
             </div>
@@ -1186,7 +1226,7 @@ export function SettingsCloudView({
 
           {/* Version info */}
           <section className="bg-white border border-slate-200 rounded-xl px-6 py-4 flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-500">Version de l’application</span>
+            <span className="text-xs text-slate-500">{pick('Version de l’application', 'Dikan’ny fampiharana')}</span>
             <span className="font-mono text-xs font-semibold text-[#0F4C3A]">
               {APP_VERSION_LABEL}
             </span>
@@ -1201,40 +1241,43 @@ export function SettingsCloudView({
               <Database className="w-5 h-5 text-[#0F4C3A] shrink-0 mt-0.5" />
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Cloud vs Copie locale
+                  {pick('Cloud vs Copie locale', 'Cloud vs Tahiry eto an-toerana')}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Vérifiez l’écart entre votre appareil et votre stockage Cloudflare.
+                  {pick(
+                    'Vérifiez l’écart entre votre appareil et votre stockage Cloudflare.',
+                    'Jereo ny fahasamihafana amin’ny fitaovanao sy ny tahiry Cloudflare.',
+                  )}
                 </p>
               </div>
             </div>
             <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">Dernière modif. locale</span>
+                <span className="text-slate-600">{pick('Dernière modif. locale', 'Fanovana farany eto')}</span>
                 <span className="font-mono text-slate-900">{formatDateTime(state.updatedAt)}</span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">Dernière synchro Cloud</span>
+                <span className="text-slate-600">{pick('Dernière synchro Cloud', 'Synchro Cloud farany')}</span>
                 <span className="font-mono text-slate-900">
-                  {session.lastCloudSyncAt ? formatDateTime(session.lastCloudSyncAt) : 'Jamais'}
+                  {session.lastCloudSyncAt ? formatDateTime(session.lastCloudSyncAt) : pick('Jamais', 'Tsy mbola')}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">Dernier backup Téléchargements</span>
+                <span className="text-slate-600">{pick('Dernier backup Téléchargements', 'Backup farany tao amin’ny Téléchargements')}</span>
                 <span className="font-mono text-slate-900">
-                  {session.lastLocalBackupAt ? formatDateTime(session.lastLocalBackupAt) : 'Jamais'}
+                  {session.lastLocalBackupAt ? formatDateTime(session.lastLocalBackupAt) : pick('Jamais', 'Tsy mbola')}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">État</span>
+                <span className="text-slate-600">{pick('État', 'Toe-javatra')}</span>
                 <span
                   className={`font-medium ${
                     isLocalNewerThanCloud ? 'text-amber-700' : 'text-emerald-700'
                   }`}
                 >
                   {isLocalNewerThanCloud
-                    ? 'Modifications locales non envoyées'
-                    : 'Aligné avec le Cloud'}
+                    ? pick('Modifications locales non envoyées', 'Misy fanovana eto mbola tsy nalefa')
+                    : pick('Aligné avec le Cloud', 'Mifanaraka amin’ny Cloud')}
                 </span>
               </div>
             </div>
@@ -1247,10 +1290,13 @@ export function SettingsCloudView({
                 <Cloud className="w-5 h-5 text-[#0F4C3A] shrink-0 mt-0.5" />
                 <div>
                   <h2 className="text-base font-semibold text-slate-900">
-                    Cloudflare D1 (base de données) & R2 (fichiers & photos)
+                    Cloudflare D1 ({pick('base de données', 'angona')}) & R2 ({pick('fichiers & photos', 'rakitra & sary')})
                   </h2>
                   <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                    <strong>D1</strong> synchronise vos données de gestion (commandes, clients, stock). <strong>R2</strong> est activé pour vos sauvegardes complètes avec photos.
+                    {pick(
+                      'D1 synchronise vos données de gestion (commandes, clients, stock). R2 est activé pour vos sauvegardes complètes avec photos.',
+                      'D1 no mandrindra ny angona (baiko, mpanjifa, tahiry). R2 no mitahiry ny rakitra feno misy sary.',
+                    )}
                   </p>
                 </div>
               </div>
@@ -1260,7 +1306,11 @@ export function SettingsCloudView({
               <div className="py-2.5 flex items-center justify-between gap-2">
                 <span className="text-slate-600">Worker API</span>
                 <span className="font-medium text-slate-900">
-                  {workerOk === null ? 'Vérification...' : workerOk ? 'En ligne' : 'Injoignable'}
+                  {workerOk === null
+                    ? pick('Vérification...', 'Manamarina...')
+                    : workerOk
+                      ? pick('En ligne', 'Mandeha')
+                      : pick('Injoignable', 'Tsy tratra')}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
@@ -1270,21 +1320,61 @@ export function SettingsCloudView({
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">Statut licence</span>
+                <span className="text-slate-600">{pick('Statut licence', 'Satan’ny licence')}</span>
                 <span className={session.token ? 'font-medium text-emerald-700' : 'text-amber-700 font-medium'}>
                   {session.token
                     ? session.kind === 'trial'
-                      ? 'Essai 168 h actif'
-                      : `Licence (${session.licenseMode || 'individual'})`
+                      ? pick('Essai 168 h actif', 'Andrana 168 h mavitrika')
+                      : `${pick('Licence', 'Licence')} (${session.licenseMode || 'individual'})`
                     : session.revoked
-                      ? 'Révoquée / suspendue'
+                      ? pick('Révoquée / suspendue', 'Nofoanana / nahantona')
                       : session.expired
-                        ? 'Expirée (lecture seule)'
-                        : 'Non activée'}
+                        ? pick('Expirée (lecture seule)', 'Tapitra (fijerena ihany)')
+                        : pick('Non activée', 'Tsy mbola navitrika')}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">Accès Cloud D1 & R2</span>
+                <span className="text-slate-600">
+                  {pick('Expiration licence', 'Daty fahataperan’ny licence')}
+                </span>
+                <span className="text-right font-mono">
+                  {!session.token && !expiryInfo.isExpired ? (
+                    <span className="text-slate-400">—</span>
+                  ) : expiryInfo.isPerpetual ? (
+                    <span className="font-sans font-medium text-emerald-700">
+                      {pick('Sans limite (Illimitée)', 'Tsy misy fe-potoana (Tsy voafetra)')}
+                    </span>
+                  ) : expiryInfo.expiresAt ? (
+                    <span
+                      className={
+                        expiryInfo.isExpired || (expiryInfo.daysRemaining ?? 99) <= 2
+                          ? 'text-rose-700 font-semibold'
+                          : expiryInfo.isExpiringSoon
+                            ? 'text-amber-700 font-semibold'
+                            : 'text-slate-900'
+                      }
+                    >
+                      {formatDateTime(expiryInfo.expiresAt)}
+                      {!expiryInfo.isExpired && expiryInfo.daysRemaining !== null && (
+                        <span className="ml-1.5 text-[11px]">
+                          (
+                          {(expiryInfo.hoursRemaining ?? 0) <= 48
+                            ? pick(`${expiryInfo.hoursRemaining}h restantes`, `${expiryInfo.hoursRemaining} ora sisa`)
+                            : pick(`${expiryInfo.daysRemaining}j restants`, `${expiryInfo.daysRemaining} andro sisa`)}
+                          )
+                        </span>
+                      )}
+                      {expiryInfo.isExpired && (
+                        <span className="ml-1.5 text-[11px]">({pick('Expirée', 'Tapitra')})</span>
+                      )}
+                    </span>
+                  ) : (
+                    <span className="text-slate-400">—</span>
+                  )}
+                </span>
+              </div>
+              <div className="py-2.5 flex items-center justify-between gap-2">
+                <span className="text-slate-600">{pick('Accès Cloud D1 & R2', 'Fidirana Cloud D1 & R2')}</span>
                 <span
                   className={
                     session.cloudEnabled === false
@@ -1293,12 +1383,12 @@ export function SettingsCloudView({
                   }
                 >
                   {session.cloudEnabled === false
-                    ? 'Désactivé pour cette licence'
-                    : 'Activé (20 Mo R2 essai / 100 Mo licence)'}
+                    ? pick('Désactivé pour cette licence', 'Tsy mavitrika ho an’ity licence ity')
+                    : pick('Activé (20 Mo R2 essai / 100 Mo licence)', 'Mavitrika (20 Mo R2 andrana / 100 Mo licence)')}
                 </span>
               </div>
               <div className="py-2.5 flex items-center justify-between gap-2">
-                <span className="text-slate-600">D1 complet / allégé</span>
+                <span className="text-slate-600">{pick('D1 complet / allégé', 'D1 feno / maivana')}</span>
                 <span
                   className={`font-mono tabular-nums ${
                     (useLightD1 ? lightSnapshotBytes : fullSnapshotBytes) > 400 * 1024
@@ -1311,6 +1401,31 @@ export function SettingsCloudView({
                 </span>
               </div>
             </div>
+
+            {(expiryInfo.isExpiringSoon || expiryInfo.isExpired) && expiryInfo.expiresAt && (
+              <div
+                className={`rounded-lg border px-3 py-2.5 text-xs leading-relaxed ${
+                  expiryInfo.isExpired || (expiryInfo.daysRemaining ?? 7) <= 2
+                    ? 'border-rose-200 bg-rose-50 text-rose-900'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
+                }`}
+              >
+                <strong>
+                  {expiryInfo.isExpired
+                    ? pick('Licence expirée : ', 'Tapitra ny licence : ')
+                    : pick('Rappel avant expiration : ', 'Fampahatsiahivana mialoha ny fahataperana : ')}
+                </strong>
+                {expiryInfo.isExpired
+                  ? pick(
+                      `expirée le ${formatDateTime(expiryInfo.expiresAt)}. Saisissez un code de licence ci-dessous pour réactiver la boutique.`,
+                      `tapitra ny ${formatDateTime(expiryInfo.expiresAt)}. Ampidiro eto ambany ny kaody licence mba hamerenana ny fampiasana.`,
+                    )
+                  : pick(
+                      `il reste ${expiryInfo.daysRemaining} jour(s) (${expiryInfo.hoursRemaining} h) avant le ${formatDateTime(expiryInfo.expiresAt)}. Pensez à activer votre licence définitive ou exporter un backup JSON.`,
+                      `${expiryInfo.daysRemaining} andro (${expiryInfo.hoursRemaining} ora) sisa alohan’ny ${formatDateTime(expiryInfo.expiresAt)}. Aza adino ny mampiditra licence na mitahiry backup JSON.`,
+                    )}
+              </div>
+            )}
 
             {inlineImagesCount > 0 && (
               <label className="flex items-start gap-2 text-xs text-slate-700 cursor-pointer">
@@ -1328,7 +1443,7 @@ export function SettingsCloudView({
 
             <form onSubmit={handleActivateLicense} className="space-y-1">
               <span className="text-xs font-medium text-slate-700">
-                Code de licence commerçant
+                {pick('Code de licence commerçant', 'Kaody licence ho an’ny mpivarotra')}
               </span>
               <div className="flex gap-2">
                 <input
@@ -1343,7 +1458,7 @@ export function SettingsCloudView({
                   disabled={actionBusy !== null || !licenseCode.trim()}
                   className="px-3 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] disabled:opacity-50 whitespace-nowrap"
                 >
-                  Activer
+                  {pick('Activer', 'Alefaso')}
                 </button>
               </div>
             </form>
@@ -1357,11 +1472,14 @@ export function SettingsCloudView({
             {conflictOpen && (
               <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 space-y-2 text-xs">
                 <p className="font-semibold text-amber-900">
-                  Conflit de version D1 détecté (HTTP 409)
+                  {pick('Conflit de version D1 détecté (HTTP 409)', 'Misy fifanoherana dika D1 (HTTP 409)')}
                   {conflictRemoteRevision !== null ? ` · rév. Cloud ${conflictRemoteRevision}` : ''}
                 </p>
                 <p className="text-amber-800">
-                  Une version plus récente existe sur le Cloud. Choisissez quelle copie conserver :
+                  {pick(
+                    'Une version plus récente existe sur le Cloud. Choisissez quelle copie conserver :',
+                    'Misy dika vaovao kokoa ao amin’ny Cloud. Fidio izay tianao hotehirizina :',
+                  )}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -1369,14 +1487,14 @@ export function SettingsCloudView({
                     onClick={handlePullCloud}
                     className="px-2.5 py-1.5 bg-white border border-amber-300 text-amber-900 font-medium rounded-md hover:bg-amber-100"
                   >
-                    Charger version Cloud
+                    {pick('Charger version Cloud', 'Alao ny dika Cloud')}
                   </button>
                   <button
                     type="button"
                     onClick={() => handlePushCloud(conflictRemoteRevision ?? session.revision + 1)}
                     className="px-2.5 py-1.5 bg-amber-700 text-white font-medium rounded-md hover:bg-amber-800"
                   >
-                    Forcer ma version locale
+                    {pick('Forcer ma version locale', 'Terena ny dika eto an-toerana')}
                   </button>
                 </div>
               </div>
@@ -1390,7 +1508,7 @@ export function SettingsCloudView({
                   onClick={handleStartTrial}
                   className="py-2 px-2 border border-slate-200 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap"
                 >
-                  Essai 168 h
+                  {pick('Essai 168 h', 'Andrana 168 h')}
                 </button>
                 <button
                   type="button"
@@ -1399,7 +1517,7 @@ export function SettingsCloudView({
                   className="py-2 px-2 border border-slate-200 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1 disabled:opacity-50 whitespace-nowrap"
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[#0F4C3A]" />
-                  Vérifier
+                  {pick('Vérifier', 'Hamarino')}
                 </button>
                 <button
                   type="button"
@@ -1418,7 +1536,7 @@ export function SettingsCloudView({
                   className="py-2 px-3 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Envoyer D1
+                  {pick('Envoyer D1', 'Alefa D1')}
                 </button>
                 <button
                   type="button"
@@ -1427,7 +1545,7 @@ export function SettingsCloudView({
                   className="py-2 px-3 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5 disabled:opacity-50"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  Récupérer D1
+                  {pick('Récupérer D1', 'Alao D1')}
                 </button>
               </div>
               <button
@@ -1437,13 +1555,18 @@ export function SettingsCloudView({
                 className="w-full py-2.5 px-3 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800 flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
                 <HardDrive className="w-3.5 h-3.5" />
-                Sauvegarder archive complète (avec photos) sur R2
+                {pick(
+                  'Sauvegarder archive complète (avec photos) sur R2',
+                  'Tehirizo ny rakitra feno (misy sary) ao amin’ny R2',
+                )}
               </button>
             </div>
 
             {quota?.ok && (
               <div className="pt-3 border-t border-slate-100 space-y-2 text-xs">
-                <p className="font-semibold text-slate-800">Utilisation en direct</p>
+                <p className="font-semibold text-slate-800">
+                  {pick('Utilisation en direct', 'Fampiasana mivantana')}
+                </p>
                 {quota.d1 && (
                   <div className="flex justify-between font-mono text-slate-600">
                     <span>D1</span>
@@ -1454,11 +1577,11 @@ export function SettingsCloudView({
                 )}
                 {quota.r2 && (
                   <div className="flex justify-between font-mono text-slate-600">
-                    <span>R2 ({quota.r2.fileCount ?? 0} fichier(s))</span>
+                    <span>R2 ({quota.r2.fileCount ?? 0} {pick('fichier(s)', 'rakitra')})</span>
                     <span>
                       {quota.r2.available
                         ? `${formatBytes(quota.r2.usedBytes)} / ${formatBytes(quota.r2.maxBytes)}`
-                        : 'Non activé'}
+                        : pick('Non activé', 'Tsy mavitrika')}
                     </span>
                   </div>
                 )}
@@ -1467,7 +1590,9 @@ export function SettingsCloudView({
 
             {r2Files.length > 0 && (
               <div className="pt-3 border-t border-slate-100 space-y-2">
-                <p className="text-xs font-semibold text-slate-800">Archives stockées sur R2</p>
+                <p className="text-xs font-semibold text-slate-800">
+                  {pick('Archives stockées sur R2', 'Rakitra voatahiry ao amin’ny R2')}
+                </p>
                 <div className="space-y-1.5">
                   {r2Files.map((f) => (
                     <div
@@ -1487,7 +1612,7 @@ export function SettingsCloudView({
                         onClick={() => handleRestoreFromR2(f.fileId)}
                         className="px-2.5 py-1 bg-white border border-slate-200 rounded-md font-medium text-[#0F4C3A] hover:bg-slate-100 shrink-0"
                       >
-                        Restaurer
+                        {pick('Restaurer', 'Averina')}
                       </button>
                     </div>
                   ))}
@@ -1503,7 +1628,10 @@ export function SettingsCloudView({
                 {t('settings_backup_title')}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
-                Enregistre une archive complète (commandes, clients, trésorerie, photos articles et photo propriétaire) dans le dossier Téléchargements de votre appareil.
+                {pick(
+                  'Enregistre une archive complète (commandes, clients, trésorerie, photos articles et photo propriétaire) dans le dossier Téléchargements de votre appareil.',
+                  'Mitahiry rakitra JSON feno (baiko, mpanjifa, vola, sarin’ny entana ary sarin’ny tompony) ao amin’ny Téléchargements.',
+                )}
               </p>
             </div>
 
@@ -1544,7 +1672,7 @@ export function SettingsCloudView({
                 className="py-2 px-3 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] flex items-center justify-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                Télécharger backup
+                {pick('Télécharger backup', 'Alaivo backup')}
               </button>
               <button
                 type="button"
@@ -1552,7 +1680,7 @@ export function SettingsCloudView({
                 className="py-2 px-3 border border-slate-200 text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5"
               >
                 <Upload className="w-3.5 h-3.5" />
-                Restaurer JSON
+                {pick('Restaurer JSON', 'Averina avy amin’ny JSON')}
               </button>
               <input
                 ref={fileInputRef}
@@ -1581,7 +1709,7 @@ export function SettingsCloudView({
 
             <div className="space-y-1.5">
               <label className="block text-[11px] font-medium text-slate-600">
-                Dépôt GitHub Releases (pour APK Android)
+                {pick('Dépôt GitHub Releases (pour APK Android)', 'Toerana GitHub Releases (ho an’ny APK Android)')}
               </label>
               <input
                 type="text"
@@ -1662,19 +1790,22 @@ export function SettingsCloudView({
               <Database className="w-5 h-5 text-[#0F4C3A] shrink-0 mt-0.5" />
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Données d’exemple
+                  {t('settings_demo_title')}
                 </h2>
                 <p className="mt-1 text-xs text-slate-500 leading-relaxed">
-                  Chargez la boutique de démonstration pour tester tous les modules, ou effacez vos données métier pour démarrer de zéro.
+                  {pick(
+                    'Chargez la boutique de démonstration pour tester tous les modules, ou effacez vos données métier pour démarrer de zéro.',
+                    'Ampidiro ny tranobarotra ohatra hanandramana ny fiasa rehetra, na fafao ny angona hanombohana vaovao.',
+                  )}
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono tabular-nums text-slate-700">
-              <span>{state.orders.length} commandes</span>
-              <span>{state.products.length} articles</span>
-              <span>{state.customers.length} clients</span>
-              <span>{state.transactions.length} mouvements</span>
+              <span>{state.orders.length} {pick('commandes', 'baiko')}</span>
+              <span>{state.products.length} {pick('articles', 'vokatra')}</span>
+              <span>{state.customers.length} {pick('clients', 'mpanjifa')}</span>
+              <span>{state.transactions.length} {pick('mouvements', 'fivezivezena')}</span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -1684,7 +1815,7 @@ export function SettingsCloudView({
                 className="py-2 px-3 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 flex items-center justify-center gap-1.5"
               >
                 <Sparkles className="w-3.5 h-3.5 text-[#0F4C3A]" />
-                Charger les exemples
+                {pick('Charger les exemples', 'Ampidiro ohatra')}
               </button>
               <button
                 type="button"
@@ -1695,7 +1826,7 @@ export function SettingsCloudView({
                 className="py-2 px-3 border border-rose-200 bg-rose-50 text-rose-700 text-xs font-medium rounded-lg hover:bg-rose-100 flex items-center justify-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Effacer les données
+                {pick('Effacer les données', 'Fafao ny angona')}
               </button>
             </div>
           </section>
@@ -1708,7 +1839,7 @@ export function SettingsCloudView({
           <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="text-base font-semibold text-slate-900">
-                Confirmer la restauration
+                {pick('Confirmer la restauration', 'Hamafiso ny famerenana angona')}
               </h3>
               <button
                 type="button"
@@ -1720,19 +1851,22 @@ export function SettingsCloudView({
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 text-sm">
               <p className="text-xs text-slate-500">
-                Source : <strong className="text-slate-800">{pendingRestore.source}</strong> (
+                {pick('Source', 'Loharano')} : <strong className="text-slate-800">{pendingRestore.source}</strong> (
                 {pendingRestore.sizeLabel})
               </p>
               <div className="grid grid-cols-2 gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs font-mono">
-                <span>{pendingRestore.state.orders.length} commandes</span>
-                <span>{pendingRestore.state.products.length} articles</span>
-                <span>{pendingRestore.state.customers.length} clients</span>
-                <span>{pendingRestore.state.transactions.length} mouvements</span>
-                <span>{pendingRestore.state.suppliers.length} fournisseurs</span>
-                <span>{pendingRestore.state.purchases.length} arrivages</span>
+                <span>{pendingRestore.state.orders.length} {pick('commandes', 'baiko')}</span>
+                <span>{pendingRestore.state.products.length} {pick('articles', 'vokatra')}</span>
+                <span>{pendingRestore.state.customers.length} {pick('clients', 'mpanjifa')}</span>
+                <span>{pendingRestore.state.transactions.length} {pick('mouvements', 'fivezivezena')}</span>
+                <span>{pendingRestore.state.suppliers.length} {pick('fournisseurs', 'mpamatsy')}</span>
+                <span>{pendingRestore.state.purchases.length} {pick('arrivages', 'entana tonga')}</span>
               </div>
               <p className="text-xs text-amber-700 leading-relaxed">
-                Cette action remplacera les données actuellement présentes sur cet appareil.
+                {pick(
+                  'Cette action remplacera les données actuellement présentes sur cet appareil.',
+                  'Hisolo ny angona rehetra eto amin’ity fitaovana ity izany.',
+                )}
               </p>
             </div>
             <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
@@ -1741,14 +1875,14 @@ export function SettingsCloudView({
                 onClick={() => setPendingRestore(null)}
                 className="px-3 py-2 text-xs text-slate-600"
               >
-                Annuler
+                {t('action_cancel')}
               </button>
               <button
                 type="button"
                 onClick={confirmRestore}
                 className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
               >
-                Restaurer maintenant
+                {pick('Restaurer maintenant', 'Averina izao')}
               </button>
             </div>
           </div>
@@ -1761,7 +1895,7 @@ export function SettingsCloudView({
           <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="text-base font-semibold text-slate-900">
-                Charger les données d’exemple
+                {pick('Charger les données d’exemple', 'Hampiditra ny angona ohatra')}
               </h3>
               <button
                 type="button"
@@ -1773,10 +1907,16 @@ export function SettingsCloudView({
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
               <p>
-                Cette action charge la boutique de démonstration <strong className="text-slate-900">Atelier Soa Tana</strong> (articles, commandes détail & gros, clients, fournisseurs Chine/Madagascar, livreurs et trésorerie).
+                {pick(
+                  'Cette action charge la boutique de démonstration Atelier Soa Tana (articles, commandes détail & gros, clients, fournisseurs Chine/Madagascar, livreurs et trésorerie).',
+                  'Mampiditra ny tranobarotra ohatra Atelier Soa Tana ity (vokatra, baiko antsinjarany & ambongadiny, mpanjifa, mpamatsy Sina/Madagascar, mpitatitra ary vola).',
+                )}
               </p>
               <p className="text-amber-700">
-                Votre thème visuel, votre photo propriétaire et votre code PIN seront conservés.
+                {pick(
+                  'Votre thème visuel, votre photo propriétaire et votre code PIN seront conservés.',
+                  'Voatazona ny endrika, ny sarin’ny tompony ary ny kaody PIN.',
+                )}
               </p>
             </div>
             <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
@@ -1785,7 +1925,7 @@ export function SettingsCloudView({
                 onClick={() => setConfirmDemoOpen(false)}
                 className="px-3 py-2 text-xs text-slate-600"
               >
-                Annuler
+                {t('action_cancel')}
               </button>
               <button
                 type="button"
@@ -1795,7 +1935,7 @@ export function SettingsCloudView({
                 }}
                 className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
               >
-                Charger les exemples
+                {pick('Charger les exemples', 'Ampidiro ohatra')}
               </button>
             </div>
           </div>
@@ -1808,7 +1948,7 @@ export function SettingsCloudView({
           <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="text-base font-semibold text-slate-900">
-                Effacer toutes les données ?
+                {pick('Effacer toutes les données ?', 'Hofafana ve ny angona rehetra ?')}
               </h3>
               <button
                 type="button"
@@ -1820,10 +1960,16 @@ export function SettingsCloudView({
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
               <p>
-                Cette action supprime les <strong className="text-slate-900">commandes, articles, clients, fournisseurs, arrivages, livreurs, mouvements de trésorerie et créances/dettes</strong> sur cet appareil pour démarrer à zéro.
+                {pick(
+                  'Cette action supprime les commandes, articles, clients, fournisseurs, arrivages, livreurs, mouvements de trésorerie et créances/dettes sur cet appareil pour démarrer à zéro.',
+                  'Mamafa ny baiko, vokatra, mpanjifa, mpamatsy, entana nafarana, mpitatitra, fivezivezen’ny vola ary trosa rehetra eto mba hanombohana vaovao.',
+                )}
               </p>
               <p className="text-slate-500">
-                Votre profil boutique, thème visuel et code PIN restent intacts. Pensez à télécharger un backup JSON avant si besoin.
+                {pick(
+                  'Votre profil boutique, thème visuel et code PIN restent intacts. Pensez à télécharger un backup JSON avant si besoin.',
+                  'Tsy voakitika ny mombamomba ny tranobarotra, ny endrika ary ny kaody PIN. Mitahiriza backup JSON aloha raha ilaina.',
+                )}
               </p>
               <label className="flex items-start gap-2 pt-1 text-slate-700 cursor-pointer">
                 <input
@@ -1832,7 +1978,12 @@ export function SettingsCloudView({
                   onChange={(e) => setClearCatalogConfig(e.target.checked)}
                   className="mt-0.5 rounded border-slate-300"
                 />
-                <span>Réinitialiser aussi les catégories et zones de livraison</span>
+                <span>
+                  {pick(
+                    'Réinitialiser aussi les catégories et zones de livraison',
+                    'Averina amin’ny laoniny koa ny sokajy sy faritra fanaterana',
+                  )}
+                </span>
               </label>
             </div>
             <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
@@ -1841,7 +1992,7 @@ export function SettingsCloudView({
                 onClick={() => setConfirmClearOpen(false)}
                 className="px-3 py-2 text-xs text-slate-600"
               >
-                Annuler
+                {t('action_cancel')}
               </button>
               <button
                 type="button"
@@ -1851,7 +2002,7 @@ export function SettingsCloudView({
                 }}
                 className="px-4 py-2 bg-rose-700 text-white text-xs font-medium rounded-lg hover:bg-rose-800"
               >
-                Effacer définitivement
+                {pick('Effacer définitivement', 'Fafao tanteraka')}
               </button>
             </div>
           </div>

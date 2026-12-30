@@ -37,7 +37,7 @@ export function LicenseGate({
   onActivated,
   onEnterReadOnly,
 }: LicenseGateProps) {
-  const { t } = useI18n();
+  const { lang, setLang, t, pick } = useI18n();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'trial' | 'activate' | 'verify' | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(
@@ -166,16 +166,32 @@ export function LicenseGate({
       <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <BiznakaLogo size="md" />
-          <div className="flex items-center gap-1.5 text-[11px] font-medium">
+          <div className="flex items-center gap-2.5 text-[11px] font-medium">
+            {setLang && (
+              <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                {(['fr', 'mg'] as const).map((codeLang) => (
+                  <button
+                    key={codeLang}
+                    type="button"
+                    onClick={() => setLang(codeLang)}
+                    className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                      lang === codeLang ? 'bg-white text-[#0F4C3A] shadow-sm' : 'text-slate-500'
+                    }`}
+                  >
+                    {codeLang}
+                  </button>
+                ))}
+              </div>
+            )}
             {workerOk === null ? (
               <span className="inline-flex items-center gap-1 text-slate-500">
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Vérification...
+                {pick('Vérification...', 'Manamarina...')}
               </span>
             ) : workerOk ? (
               <span className="inline-flex items-center gap-1 text-emerald-700">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                Serveur actif
+                {pick('Serveur actif', 'Mandeha ny serveur')}
               </span>
             ) : (
               <button
@@ -184,7 +200,7 @@ export function LicenseGate({
                 className="inline-flex items-center gap-1 text-amber-700 hover:underline"
               >
                 <WifiOff className="w-3.5 h-3.5" />
-                Hors ligne · Réessayer
+                {pick('Hors ligne · Réessayer', 'Tsy misy internet · Avereno')}
               </button>
             )}
           </div>
@@ -196,19 +212,28 @@ export function LicenseGate({
               <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
                 <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-600" />
                 <div className="text-xs leading-relaxed">
-                  <p className="font-semibold text-sm">Licence ou essai expiré</p>
+                  <p className="font-semibold text-sm">
+                    {pick('Licence ou essai expiré', 'Tapitra ny licence na andrana')}
+                  </p>
                   <p className="mt-0.5">
-                    Les modifications et le mode hors ligne sont suspendus. Activez une licence commerciale pour reprendre vos saisies, ou ouvrez le mode consultation pour exporter vos sauvegardes.
+                    {pick(
+                      'Les modifications et le mode hors ligne sont suspendus. Activez une licence commerciale pour reprendre vos saisies, ou ouvrez le mode consultation pour exporter vos sauvegardes.',
+                      'Najanona ny fanovana sy ny fampiasana tsy misy internet. Ampidiro ny licence ara-barotra raha hanohy, na sokafy ny fijerena ihany hamoahana ny tahirinao.',
+                    )}
                   </p>
                 </div>
               </div>
             ) : (
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900">
-                  Activation de {APP_NAME}
+                  {pick(`Activation de ${APP_NAME}`, `Fandefasana ny ${APP_NAME}`)}
                 </h1>
                 <p className="mt-1 text-sm text-slate-500 leading-relaxed">
-                  Activez votre essai gratuit de 7 jours ou saisissez votre code de licence pour débloquer la gestion complète de <strong className="text-slate-700">{shopName}</strong>.
+                  {pick(
+                    'Activez votre essai gratuit de 7 jours ou saisissez votre code de licence pour débloquer la gestion complète de',
+                    'Alefaso ny andrana maimaim-poana 7 andro na ampidiro ny kaody licence hanokafana ny fitantanana feno ho an’i',
+                  )}{' '}
+                  <strong className="text-slate-700">{shopName}</strong>.
                 </p>
               </div>
             )}
@@ -235,9 +260,14 @@ export function LicenseGate({
               <div className="flex items-start gap-2.5">
                 <Sparkles className="w-4 h-4 text-[#0F4C3A] shrink-0 mt-0.5" />
                 <div className="text-xs text-slate-700 leading-relaxed">
-                  <p className="font-semibold text-slate-900">Essai gratuit 7 jours (168 h)</p>
+                  <p className="font-semibold text-slate-900">
+                    {pick('Essai gratuit 7 jours (168 h)', 'Andrana maimaim-poana 7 andro (168 ora)')}
+                  </p>
                   <p className="mt-0.5">
-                    Accès complet hors ligne et en ligne, sauvegarde Cloud D1/R2 et gestion commerciale illimitée pendant 7 jours.
+                    {pick(
+                      'Accès complet hors ligne et en ligne, sauvegarde Cloud D1/R2 et gestion commerciale illimitée pendant 7 jours.',
+                      'Fidirana feno na tsy misy na misy internet, fitahirizana Cloud D1/R2 ary fitantanana ara-barotra mandritra ny 7 andro.',
+                    )}
                   </p>
                 </div>
               </div>
@@ -262,7 +292,9 @@ export function LicenseGate({
             <label className="block space-y-1.5">
               <span className="text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5">
                 <KeyRound className="w-3.5 h-3.5 text-[#0F4C3A]" />
-                {isExpired ? 'Renouveler avec un code de licence' : 'Vous avez déjà une clé de licence ?'}
+                {isExpired
+                  ? pick('Renouveler avec un code de licence', 'Havaozy amin’ny kaody licence')
+                  : pick('Vous avez déjà une clé de licence ?', 'Efa manana kaody licence ve ianao ?')}
               </span>
               <input
                 type="text"
@@ -300,7 +332,7 @@ export function LicenseGate({
                 ) : (
                   <RefreshCw className="w-3.5 h-3.5" />
                 )}
-                Re-vérifier auprès du serveur
+                {pick('Re-vérifier auprès du serveur', 'Hamarino amin’ny serveur indray')}
               </button>
             ) : (
               <span className="text-[11px] font-mono text-slate-400 truncate">
@@ -319,7 +351,7 @@ export function LicenseGate({
           </div>
 
           <p className="text-[11px] text-center text-slate-400 font-mono">
-            {APP_VERSION_LABEL} · Produit BIZNAKA
+            {APP_VERSION_LABEL} · BIZNAKA
           </p>
         </div>
       </div>

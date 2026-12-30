@@ -21,7 +21,13 @@ import type {
   SocialChannel,
   Supplier,
 } from '../types/biznaka';
-import { CHANNEL_LABELS, buildSocialCaption, exportToCsv, formatAr } from '../lib/format';
+import {
+  buildSocialCaption,
+  exportToCsv,
+  formatAr,
+  getChannelLabel,
+  getOriginLabel,
+} from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { compressProductImage } from '../lib/image';
 
@@ -50,7 +56,7 @@ export function ProductsView({
   onAddSupplier,
   onNotify,
 }: ProductsViewProps) {
-  const { t } = useI18n();
+  const { t, lang, pick } = useI18n();
   const [search, setSearch] = useState('');
   const [itemTypeFilter, setItemTypeFilter] = useState<'tous' | ProductItemType>('tous');
   const [categoryFilter, setCategoryFilter] = useState('toutes');
@@ -155,7 +161,11 @@ export function ProductsView({
         ? 'Services & Prestations'
         : state.categories[0]?.name || 'Général',
     );
-    setVariant(defaultType === 'service' ? 'Prestation standard' : 'Standard');
+    setVariant(
+      defaultType === 'service'
+        ? pick('Prestation standard', 'Tolotra mahazatra')
+        : 'Standard',
+    );
     setSupplierId(defaultType === 'service' ? '' : state.suppliers[0]?.id || '');
     setCostAr(defaultType === 'service' ? 0 : 30000);
     setPriceAr(defaultType === 'service' ? 50000 : 65000);
@@ -188,7 +198,9 @@ export function ProductsView({
     setDescription(p.description);
     setImageUrl(p.imageUrl);
     setImageSizeKb(p.imageSizeKb);
-    setImageInfo(p.imageSizeKb ? `Compressée : ${p.imageSizeKb} Ko` : null);
+    setImageInfo(
+      p.imageSizeKb ? `${pick('Compressée', 'Voahena')} : ${p.imageSizeKb} Ko` : null,
+    );
     setCreating(true);
   };
 
@@ -203,9 +215,16 @@ export function ProductsView({
       setImageInfo(
         `${result.originalKb} Ko → ${result.compressedKb} Ko (${result.width}×${result.height}px)`,
       );
-      onNotify(`Image compressée (${result.compressedKb} Ko).`);
+      onNotify(
+        pick(
+          `Image compressée (${result.compressedKb} Ko).`,
+          `Voahena ny sary (${result.compressedKb} Ko).`,
+        ),
+      );
     } catch {
-      onNotify('Impossible de compresser cette image.');
+      onNotify(
+        pick('Impossible de compresser cette image.', 'Tsy azo ahena ity sary ity.'),
+      );
     } finally {
       setCompressing(false);
       e.target.value = '';
@@ -236,7 +255,11 @@ export function ProductsView({
         imageSizeKb,
         description: description.trim(),
       });
-      onNotify(isService ? 'Service mis à jour.' : 'Produit mis à jour.');
+      onNotify(
+        isService
+          ? pick('Service mis à jour.', 'Voaova ny serivisy.')
+          : pick('Produit mis à jour.', 'Voaova ny vokatra.'),
+      );
     } else {
       onAddProduct({
         id: `p-${Date.now()}`,
@@ -260,7 +283,11 @@ export function ProductsView({
         description: description.trim(),
         createdAt: new Date().toISOString(),
       });
-      onNotify(isService ? 'Service ajouté au catalogue.' : 'Produit ajouté au catalogue.');
+      onNotify(
+        isService
+          ? pick('Service ajouté au catalogue.', 'Tafiditra ao amin’ny lisitra ny serivisy.')
+          : pick('Produit ajouté au catalogue.', 'Tafiditra ao amin’ny lisitra ny vokatra.'),
+      );
     }
     setCreating(false);
   };
@@ -272,7 +299,7 @@ export function ProductsView({
       const existing = state.categories.find((c) => c.id === editingCatId);
       if (existing) {
         onUpdateCategory({ ...existing, name: newCatName.trim(), description: newCatDesc.trim() });
-        onNotify('Catégorie modifiée.');
+        onNotify(pick('Catégorie modifiée.', 'Voaova ny sokajy.'));
       }
     } else {
       onAddCategory({
@@ -280,7 +307,7 @@ export function ProductsView({
         name: newCatName.trim(),
         description: newCatDesc.trim(),
       });
-      onNotify('Catégorie ajoutée.');
+      onNotify(pick('Catégorie ajoutée.', 'Niampy ny sokajy.'));
     }
     setNewCatName('');
     setNewCatDesc('');
@@ -290,16 +317,30 @@ export function ProductsView({
   const handleCopyCaption = async (p: Product) => {
     try {
       await navigator.clipboard.writeText(buildSocialCaption(p, state.settings));
-      onNotify(`Texte de publication copié pour « ${p.name} ».`);
+      onNotify(
+        pick(
+          `Texte de publication copié pour « ${p.name} ».`,
+          `Nadika ny lahatsoratra famoahana ho an’ny « ${p.name} ».`,
+        ),
+      );
     } catch {
-      onNotify('Copie impossible.');
+      onNotify(pick('Copie impossible.', 'Tsy azo nadika.'));
     }
   };
 
   const handleExportCsv = () => {
     exportToCsv(
       `biznaka-catalogue-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['SKU', 'Produit', 'Catégorie', 'Variante', 'Coût (Ar)', 'Prix (Ar)', 'Marge (Ar)', 'Stock'],
+      [
+        'SKU',
+        pick('Produit', 'Vokatra'),
+        pick('Catégorie', 'Sokajy'),
+        pick('Variante', 'Karazana'),
+        `${pick('Coût', 'Mason-karena')} (Ar)`,
+        `${pick('Prix', 'Vidiny')} (Ar)`,
+        `${pick('Marge', 'Tombony')} (Ar)`,
+        pick('Stock', 'Tahiry'),
+      ],
       filtered.map((p) => [
         p.sku,
         p.name,
@@ -311,16 +352,26 @@ export function ProductsView({
         p.stock,
       ]),
     );
-    onNotify('Catalogue exporté en CSV.');
+    onNotify(
+      pick(
+        'Catalogue exporté en CSV.',
+        'Navoaka ho rakitra CSV ny lisitry ny vokatra.',
+      ),
+    );
   };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Catalogue & stock</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {t('nav_products')}
+          </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Photos compressées automatiquement, catégories personnalisables, fournisseurs et marges en Ariary.
+            {pick(
+              'Photos compressées automatiquement, catégories personnalisables, fournisseurs et marges en Ariary.',
+              'Sary ahena ho azy, sokajy azo ovaina, mpamatsy ary tombombarotra amin’ny Ariary (Ar).',
+            )}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
@@ -330,7 +381,7 @@ export function ProductsView({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
             <Tag className="w-3.5 h-3.5" />
-            Catégories ({state.categories.length})
+            {pick('Catégories', 'Sokajy')} ({state.categories.length})
           </button>
           <button
             type="button"
@@ -338,72 +389,74 @@ export function ProductsView({
             className="inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] transition-colors whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
-            Ajouter un produit
+            {pick('Ajouter un produit', 'Hanampy vokatra')}
           </button>
         </div>
       </div>
 
-      {/* Filters & Sorting */}
-      <div className="space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-2 overflow-x-auto max-w-full">
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
-              {([
-                { id: 'tous' as const, label: 'Tous' },
-                { id: 'bien' as const, label: t('item_bien') },
-                { id: 'service' as const, label: t('item_service') },
-              ]).map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setItemTypeFilter(opt.id)}
-                  className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    itemTypeFilter === opt.id
-                      ? 'bg-white text-[#0F4C3A] shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
-            {['toutes', ...categoryNames].map((cat) => (
+      {/* Filters & Sorting — type bar separated from categories so nothing clips on small phones */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0 max-w-full">
+            {(
+              [
+                { id: 'tous' as const, label: pick('Tous', 'Rehetra') },
+                { id: 'bien' as const, label: pick('Biens', 'Entana') },
+                { id: 'service' as const, label: pick('Services', 'Serivisy') },
+              ] as const
+            ).map((opt) => (
               <button
-                key={cat}
+                key={opt.id}
                 type="button"
-                onClick={() => setCategoryFilter(cat)}
-                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  categoryFilter === cat
-                    ? 'bg-white text-slate-900 shadow-sm'
+                onClick={() => setItemTypeFilter(opt.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                  itemTypeFilter === opt.id
+                    ? 'bg-white text-[#0F4C3A] shadow-sm'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {cat === 'toutes' ? 'Toutes' : cat}
+                {opt.label}
               </button>
             ))}
-            </div>
           </div>
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start shrink-0">
+
+          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
-              className={`px-2.5 py-1.5 text-xs font-medium rounded-md ${
+              className={`px-2.5 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
                 viewMode === 'grid' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
               }`}
             >
-              Grille
+              {pick('Grille', 'Karatra')}
             </button>
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`px-2.5 py-1.5 text-xs font-medium rounded-md ${
+              className={`px-2.5 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
                 viewMode === 'table' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
               }`}
             >
-              Table
+              {pick('Table', 'Tabilao')}
             </button>
           </div>
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
+          {['toutes', ...categoryNames].map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setCategoryFilter(cat)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                categoryFilter === cat
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              {cat === 'toutes' ? pick('Toutes', 'Rehetra') : cat}
+            </button>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -413,7 +466,7 @@ export function ProductsView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Nom, SKU, variante..."
+              placeholder={pick('Nom, SKU, variante...', 'Anarana, SKU, karazana...')}
               className="pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg w-full focus:outline-none focus:border-[#0F4C3A]"
             />
           </div>
@@ -422,7 +475,7 @@ export function ProductsView({
             onChange={(e) => setSupplierFilter(e.target.value)}
             className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
           >
-            <option value="tous">Tous fournisseurs</option>
+            <option value="tous">{pick('Tous fournisseurs', 'Mpamatsy rehetra')}</option>
             {state.suppliers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -438,11 +491,11 @@ export function ProductsView({
             }}
             className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
           >
-            <option value="name:asc">Tri : Nom (A–Z)</option>
-            <option value="price:desc">Tri : Prix décroissant</option>
-            <option value="price:asc">Tri : Prix croissant</option>
-            <option value="margin:desc">Tri : Meilleure marge</option>
-            <option value="stock:asc">Tri : Stock le plus bas</option>
+            <option value="name:asc">{pick('Tri : Nom (A–Z)', 'Alahatra : Anarana (A–Z)')}</option>
+            <option value="price:desc">{pick('Tri : Prix décroissant', 'Alahatra : Vidiny ambony')}</option>
+            <option value="price:asc">{pick('Tri : Prix croissant', 'Alahatra : Vidiny ambany')}</option>
+            <option value="margin:desc">{pick('Tri : Meilleure marge', 'Alahatra : Tombony ambony')}</option>
+            <option value="stock:asc">{pick('Tri : Stock le plus bas', 'Alahatra : Tahiry kely')}</option>
           </select>
           <button
             type="button"
@@ -453,7 +506,7 @@ export function ProductsView({
                 : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
-            Stock critique uniquement
+            {pick('Stock critique uniquement', 'Tahiry kely ihany')}
           </button>
           <button
             type="button"
@@ -517,7 +570,8 @@ export function ProductsView({
                         </span>
                         {p.wholesalePriceAr ? (
                           <p className="text-[11px] font-mono text-slate-500 tabular-nums">
-                            Gros : {formatAr(p.wholesalePriceAr)} (dès {p.wholesaleMinQty || 5})
+                            {pick('Gros', 'Am-bongadiny')} : {formatAr(p.wholesalePriceAr)} (
+                            {pick(`dès ${p.wholesaleMinQty || 5}`, `manomboka ${p.wholesaleMinQty || 5}`)})
                           </p>
                         ) : null}
                       </div>
@@ -532,7 +586,9 @@ export function ProductsView({
                           {t('item_service')}
                           {p.serviceDuration ? ` · ${p.serviceDuration}` : ''}
                         </span>
-                        <span className="text-[11px] text-slate-500">Sans stock</span>
+                        <span className="text-[11px] text-slate-500">
+                          {pick('Sans stock', 'Tsy misy tahiry')}
+                        </span>
                       </div>
                     ) : (
                       <div className="flex items-center justify-between gap-2 text-xs">
@@ -541,7 +597,8 @@ export function ProductsView({
                             isLow ? 'font-medium text-amber-700 tabular-nums' : 'text-slate-600 tabular-nums'
                           }
                         >
-                          Stock : {p.stock} {isLow ? '(critique)' : 'unités'}
+                          {pick('Stock', 'Tahiry')} : {p.stock}{' '}
+                          {isLow ? pick('(critique)', '(kely loatra)') : pick('unités', 'singa')}
                           {p.imageSizeKb ? ` · ${p.imageSizeKb} Ko` : ''}
                         </span>
                         <div className="inline-flex items-center gap-1">
@@ -549,7 +606,7 @@ export function ProductsView({
                             type="button"
                             onClick={() => onUpdateProduct({ ...p, stock: Math.max(0, p.stock - 1) })}
                             className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-slate-50"
-                            aria-label="Retirer 1"
+                            aria-label={pick('Retirer 1', 'Hiala 1')}
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
@@ -557,7 +614,7 @@ export function ProductsView({
                             type="button"
                             onClick={() => onUpdateProduct({ ...p, stock: p.stock + 1 })}
                             className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-slate-50"
-                            aria-label="Ajouter 1"
+                            aria-label={pick('Ajouter 1', 'Hanampy 1')}
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
@@ -574,7 +631,7 @@ export function ProductsView({
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F4C3A] hover:underline"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    Copier légende post
+                    {pick('Copier légende post', 'Adika ny lahatsoratra')}
                   </button>
                   <div className="flex items-center gap-3 text-xs">
                     <button
@@ -582,16 +639,16 @@ export function ProductsView({
                       onClick={() => openEdit(p)}
                       className="text-slate-600 hover:text-slate-900 font-medium"
                     >
-                      Modifier
+                      {t('action_edit')}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         onDeleteProduct(p.id);
-                        onNotify('Produit supprimé.');
+                        onNotify(pick('Produit supprimé.', 'Voafafa ny vokatra.'));
                       }}
                       className="text-slate-400 hover:text-rose-600"
-                      aria-label="Supprimer"
+                      aria-label={t('action_delete')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -600,6 +657,11 @@ export function ProductsView({
               </div>
             );
           })}
+          {filtered.length === 0 && (
+            <div className="md:col-span-2 xl:col-span-3 bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
+              {pick('Aucun produit ou service trouvé.', 'Tsy misy vokatra na serivisy hita.')}
+            </div>
+          )}
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -613,20 +675,20 @@ export function ProductsView({
                       onClick={() => toggleSort('name')}
                       className="inline-flex items-center gap-1 hover:text-slate-900"
                     >
-                      Produit
+                      {pick('Produit', 'Vokatra')}
                       {sortBy === 'name' &&
                         (sortDir === 'asc' ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />)}
                     </button>
                   </th>
-                  <th className="py-3 px-4">Fournisseur</th>
-                  <th className="py-3 px-4">Canaux</th>
+                  <th className="py-3 px-4">{pick('Fournisseur', 'Mpamatsy')}</th>
+                  <th className="py-3 px-4">{pick('Canaux', 'Fantsona')}</th>
                   <th className="py-3 px-4 text-right">
                     <button
                       type="button"
                       onClick={() => toggleSort('price')}
                       className="inline-flex items-center gap-1 hover:text-slate-900"
                     >
-                      Prix vente
+                      {pick('Prix vente', 'Vidiny amidy')}
                     </button>
                   </th>
                   <th className="py-3 px-4 text-right">
@@ -635,7 +697,7 @@ export function ProductsView({
                       onClick={() => toggleSort('margin')}
                       className="inline-flex items-center gap-1 hover:text-slate-900"
                     >
-                      Marge
+                      {pick('Marge', 'Tombony')}
                     </button>
                   </th>
                   <th className="py-3 px-4 text-right">
@@ -644,16 +706,16 @@ export function ProductsView({
                       onClick={() => toggleSort('stock')}
                       className="inline-flex items-center gap-1 hover:text-slate-900"
                     >
-                      Stock
+                      {pick('Stock', 'Tahiry')}
                     </button>
                   </th>
-                  <th className="py-3 px-5 text-right">Action</th>
+                  <th className="py-3 px-5 text-right">{pick('Action', 'Hetsika')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
                 {filtered.map((p) => {
                   const margin = p.priceAr - p.costAr;
-                  const isLow = p.stock <= p.minStock;
+                  const isLow = p.itemType !== 'service' && p.stock <= p.minStock;
                   const sup = state.suppliers.find((s) => s.id === p.supplierId);
                   return (
                     <tr key={p.id} className="hover:bg-slate-50">
@@ -663,11 +725,9 @@ export function ProductsView({
                           {p.sku} · {p.category}
                         </p>
                       </td>
+                      <td className="py-3.5 px-4 text-xs text-slate-600">{sup?.name || '—'}</td>
                       <td className="py-3.5 px-4 text-xs text-slate-600">
-                        {sup?.name || '—'}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs text-slate-600">
-                        {p.channels.map((c) => CHANNEL_LABELS[c]).join(' · ')}
+                        {p.channels.map((c) => getChannelLabel(c, lang)).join(' · ')}
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono font-medium text-slate-900 tabular-nums">
                         {formatAr(p.priceAr)}
@@ -680,7 +740,7 @@ export function ProductsView({
                           isLow ? 'text-amber-700 font-semibold' : 'text-slate-700'
                         }`}
                       >
-                        {p.itemType === 'service' ? 'Service' : p.stock}
+                        {p.itemType === 'service' ? pick('Service', 'Serivisy') : p.stock}
                       </td>
                       <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-3 text-xs">
                         <button
@@ -688,19 +748,26 @@ export function ProductsView({
                           onClick={() => handleCopyCaption(p)}
                           className="text-[#0F4C3A] font-medium hover:underline"
                         >
-                          Légende
+                          {pick('Légende', 'Lahatsoratra')}
                         </button>
                         <button
                           type="button"
                           onClick={() => openEdit(p)}
                           className="text-slate-600 font-medium hover:text-slate-900"
                         >
-                          Modifier
+                          {t('action_edit')}
                         </button>
                       </td>
                     </tr>
                   );
                 })}
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="py-10 text-center text-sm text-slate-500">
+                      {pick('Aucun produit ou service trouvé.', 'Tsy misy vokatra na serivisy hita.')}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -716,12 +783,15 @@ export function ProductsView({
           >
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base sm:text-lg font-semibold text-slate-900">
-                {editing ? 'Modifier le produit' : 'Nouveau produit'}
+                {editing
+                  ? pick('Modifier l’article', 'Hanova ny vokatra')
+                  : pick('Nouvel article', 'Vokatra vaovao')}
               </h2>
               <button
                 type="button"
                 onClick={() => setCreating(false)}
                 className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label={t('action_close')}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -733,7 +803,7 @@ export function ProductsView({
                   {imageUrl ? (
                     <img
                       src={imageUrl}
-                      alt="Aperçu produit"
+                      alt={pick('Aperçu produit', 'Topi-maso ny sary')}
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -749,10 +819,16 @@ export function ProductsView({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-xs font-medium text-slate-800 hover:bg-slate-50"
                   >
                     <ImagePlus className="w-3.5 h-3.5 text-[#0F4C3A]" />
-                    {compressing ? 'Compression...' : 'Importer & compresser une photo'}
+                    {compressing
+                      ? pick('Compression...', 'Mampihena ny sary...')
+                      : pick('Importer & compresser une photo', 'Hampiditra & hampihena sary')}
                   </button>
                   <p className="text-[11px] text-slate-500">
-                    {imageInfo || 'Redimensionnement auto 520px · JPEG léger (~20–55 Ko) pour synchro rapide.'}
+                    {imageInfo ||
+                      pick(
+                        'Redimensionnement auto 520px · JPEG léger (~20–55 Ko) pour synchro rapide.',
+                        'Ovaina ho azy ho 520px · JPEG maivana (~20–55 Ko) mba halaky ny synchro.',
+                      )}
                   </p>
                   {imageUrl && (
                     <button
@@ -764,7 +840,7 @@ export function ProductsView({
                       }}
                       className="text-[11px] text-rose-600 hover:underline"
                     >
-                      Retirer l’image
+                      {pick('Retirer l’image', 'Esory ny sary')}
                     </button>
                   )}
                   <input
@@ -779,7 +855,9 @@ export function ProductsView({
 
               {/* Item type: Bien physique vs Service */}
               <div className="space-y-1.5">
-                <span className="text-xs font-medium text-slate-700">Type d’élément</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Type d’élément', 'Karazana')}
+                </span>
                 <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
                   <button
                     type="button"
@@ -808,7 +886,9 @@ export function ProductsView({
 
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-slate-700">
-                  {itemType === 'service' ? 'Nom du service / prestation *' : 'Nom du produit *'}
+                  {itemType === 'service'
+                    ? pick('Nom du service / prestation *', 'Anaran’ny serivisy / asa *')
+                    : pick('Nom du produit *', 'Anaran’ny vokatra *')}
                 </span>
                 <input
                   required
@@ -818,9 +898,12 @@ export function ProductsView({
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:border-[#0F4C3A]"
                 />
               </label>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Code SKU</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Code SKU', 'Kaody SKU')}
+                  </span>
                   <input
                     type="text"
                     value={sku}
@@ -830,13 +913,15 @@ export function ProductsView({
                 </label>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-700">Catégorie</span>
+                    <span className="text-xs font-medium text-slate-700">
+                      {pick('Catégorie', 'Sokajy')}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setQuickCatOpen((v) => !v)}
                       className="text-[11px] font-medium text-[#0F4C3A] hover:underline"
                     >
-                      {quickCatOpen ? 'Fermer' : '+ Nouvelle'}
+                      {quickCatOpen ? t('action_close') : pick('+ Nouvelle', '+ Vaovao')}
                     </button>
                   </div>
                   <select
@@ -856,7 +941,7 @@ export function ProductsView({
                         type="text"
                         value={quickCatName}
                         onChange={(e) => setQuickCatName(e.target.value)}
-                        placeholder="Nom catégorie"
+                        placeholder={pick('Nom catégorie', 'Anaran’ny sokajy')}
                         className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
                       />
                       <button
@@ -872,19 +957,27 @@ export function ProductsView({
                           setCategory(trimmed);
                           setQuickCatName('');
                           setQuickCatOpen(false);
-                          onNotify(`Catégorie « ${trimmed} » ajoutée et sélectionnée.`);
+                          onNotify(
+                            pick(
+                              `Catégorie « ${trimmed} » ajoutée et sélectionnée.`,
+                              `Tafiditra sy voafidy ny sokajy « ${trimmed} ».`,
+                            ),
+                          );
                         }}
                         className="px-2.5 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg whitespace-nowrap"
                       >
-                        Créer
+                        {pick('Créer', 'Forony')}
                       </button>
                     </div>
                   )}
                 </div>
               </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Variante</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Variante', 'Karazana / refy')}
+                  </span>
                   <input
                     type="text"
                     value={variant}
@@ -892,89 +985,101 @@ export function ProductsView({
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                   />
                 </label>
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-700">Fournisseur</span>
-                    {onAddSupplier && (
-                      <button
-                        type="button"
-                        onClick={() => setQuickSupOpen((v) => !v)}
-                        className="text-[11px] font-medium text-[#0F4C3A] hover:underline"
-                      >
-                        {quickSupOpen ? 'Fermer' : '+ Nouveau'}
-                      </button>
-                    )}
-                  </div>
-                  <select
-                    value={supplierId}
-                    onChange={(e) => setSupplierId(e.target.value)}
-                    className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
-                  >
-                    <option value="">Non assigné</option>
-                    {state.suppliers.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name}
-                      </option>
-                    ))}
-                  </select>
-                  {quickSupOpen && onAddSupplier && (
-                    <div className="mt-1.5 space-y-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200">
-                      <input
-                        type="text"
-                        value={quickSupName}
-                        onChange={(e) => setQuickSupName(e.target.value)}
-                        placeholder="Nom fournisseur *"
-                        className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
-                      />
-                      <div className="flex gap-1.5">
-                        <select
-                          value={quickSupOrigin}
-                          onChange={(e) =>
-                            setQuickSupOrigin(e.target.value as 'madagascar' | 'chine' | 'autre_import')
-                          }
-                          className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
-                        >
-                          <option value="chine">Import Chine</option>
-                          <option value="madagascar">Madagascar</option>
-                          <option value="autre_import">Autre import</option>
-                        </select>
+                {itemType !== 'service' && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-700">
+                        {pick('Fournisseur', 'Mpamatsy')}
+                      </span>
+                      {onAddSupplier && (
                         <button
                           type="button"
-                          onClick={() => {
-                            const trimmed = quickSupName.trim();
-                            if (!trimmed) return;
-                            const sup: Supplier = {
-                              id: `s-${Date.now()}`,
-                              name: trimmed,
-                              origin: quickSupOrigin,
-                              city: quickSupOrigin === 'chine' ? 'Guangzhou' : 'Antananarivo',
-                              country: quickSupOrigin === 'chine' ? 'Chine' : 'Madagascar',
-                              contactName: '',
-                              phone: '',
-                              channelHandle: '',
-                              currency: quickSupOrigin === 'chine' ? 'CNY' : 'MGA',
-                              leadTimeDays: quickSupOrigin === 'chine' ? 20 : 2,
-                              note: '',
-                              createdAt: new Date().toISOString(),
-                            };
-                            onAddSupplier(sup);
-                            setSupplierId(sup.id);
-                            setQuickSupName('');
-                            setQuickSupOpen(false);
-                            onNotify(`Fournisseur « ${sup.name} » ajouté et sélectionné.`);
-                          }}
-                          className="px-2.5 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg"
+                          onClick={() => setQuickSupOpen((v) => !v)}
+                          className="text-[11px] font-medium text-[#0F4C3A] hover:underline"
                         >
-                          Créer
+                          {quickSupOpen ? t('action_close') : pick('+ Nouveau', '+ Vaovao')}
                         </button>
-                      </div>
+                      )}
                     </div>
-                  )}
-                </div>
+                    <select
+                      value={supplierId}
+                      onChange={(e) => setSupplierId(e.target.value)}
+                      className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
+                    >
+                      <option value="">{pick('Non assigné', 'Tsy voatondro')}</option>
+                      {state.suppliers.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                    {quickSupOpen && onAddSupplier && (
+                      <div className="mt-1.5 space-y-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                        <input
+                          type="text"
+                          value={quickSupName}
+                          onChange={(e) => setQuickSupName(e.target.value)}
+                          placeholder={pick('Nom fournisseur *', 'Anaran’ny mpamatsy *')}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                        />
+                        <div className="flex gap-1.5">
+                          <select
+                            value={quickSupOrigin}
+                            onChange={(e) =>
+                              setQuickSupOrigin(e.target.value as 'madagascar' | 'chine' | 'autre_import')
+                            }
+                            className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+                          >
+                            <option value="chine">{getOriginLabel('chine', lang)}</option>
+                            <option value="madagascar">{getOriginLabel('madagascar', lang)}</option>
+                            <option value="autre_import">{getOriginLabel('autre_import', lang)}</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const trimmed = quickSupName.trim();
+                              if (!trimmed) return;
+                              const sup: Supplier = {
+                                id: `s-${Date.now()}`,
+                                name: trimmed,
+                                origin: quickSupOrigin,
+                                city: quickSupOrigin === 'chine' ? 'Guangzhou' : 'Antananarivo',
+                                country: quickSupOrigin === 'chine' ? 'Chine' : 'Madagascar',
+                                contactName: '',
+                                phone: '',
+                                channelHandle: '',
+                                currency: quickSupOrigin === 'chine' ? 'CNY' : 'MGA',
+                                leadTimeDays: quickSupOrigin === 'chine' ? 20 : 2,
+                                note: '',
+                                createdAt: new Date().toISOString(),
+                              };
+                              onAddSupplier(sup);
+                              setSupplierId(sup.id);
+                              setQuickSupName('');
+                              setQuickSupOpen(false);
+                              onNotify(
+                                pick(
+                                  `Fournisseur « ${sup.name} » ajouté et sélectionné.`,
+                                  `Tafiditra sy voafidy ny mpamatsy « ${sup.name} ».`,
+                                ),
+                              );
+                            }}
+                            className="px-2.5 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg"
+                          >
+                            {pick('Créer', 'Forony')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Coût (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Coût (Ar)', 'Mason-karena (Ar)')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -984,7 +1089,9 @@ export function ProductsView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Vente (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Vente (Ar)', 'Vidiny (Ar)')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -995,19 +1102,23 @@ export function ProductsView({
                 </label>
                 {itemType === 'service' ? (
                   <label className="block space-y-1 col-span-2">
-                    <span className="text-xs font-medium text-slate-700">Durée / unité</span>
+                    <span className="text-xs font-medium text-slate-700">
+                      {pick('Durée / unité', 'Faharetany / refy')}
+                    </span>
                     <input
                       type="text"
                       value={serviceDuration}
                       onChange={(e) => setServiceDuration(e.target.value)}
-                      placeholder="Ex : Séance 2 h, Sous 24 h, Forfait"
+                      placeholder={pick('Ex : Séance 2 h, Sous 24 h, Forfait', 'Oh : Adiny 2, 24 ora, Forfait')}
                       className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg"
                     />
                   </label>
                 ) : (
                   <>
                     <label className="block space-y-1">
-                      <span className="text-xs font-medium text-slate-700">Stock</span>
+                      <span className="text-xs font-medium text-slate-700">
+                        {pick('Stock', 'Tahiry')}
+                      </span>
                       <input
                         type="number"
                         min={0}
@@ -1017,7 +1128,9 @@ export function ProductsView({
                       />
                     </label>
                     <label className="block space-y-1">
-                      <span className="text-xs font-medium text-slate-700">Alerte</span>
+                      <span className="text-xs font-medium text-slate-700">
+                        {pick('Alerte', 'Fampitandremana')}
+                      </span>
                       <input
                         type="number"
                         min={0}
@@ -1029,9 +1142,12 @@ export function ProductsView({
                   </>
                 )}
               </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Prix de gros (Ar, optionnel)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Prix de gros (Ar, optionnel)', 'Vidiny am-bongadiny (Ar)')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -1041,7 +1157,9 @@ export function ProductsView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Quantité min. gros</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Quantité min. gros', 'Isa farafahakeliny')}
+                  </span>
                   <input
                     type="number"
                     min={2}
@@ -1051,8 +1169,11 @@ export function ProductsView({
                   />
                 </label>
               </div>
+
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Description réseaux sociaux</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Description réseaux sociaux', 'Famaritana ho an’ny tambajotra sosialy')}
+                </span>
                 <textarea
                   rows={3}
                   value={description}
@@ -1067,13 +1188,13 @@ export function ProductsView({
                 onClick={() => setCreating(false)}
                 className="px-4 py-2 text-sm text-slate-600 hover:text-slate-900"
               >
-                Annuler
+                {t('action_cancel')}
               </button>
               <button
                 type="submit"
                 className="px-5 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C]"
               >
-                {editing ? 'Enregistrer' : 'Ajouter'}
+                {editing ? t('action_save') : t('action_add')}
               </button>
             </div>
           </form>
@@ -1085,11 +1206,14 @@ export function ProductsView({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <h2 className="text-base font-semibold text-slate-900">Personnaliser les catégories</h2>
+              <h2 className="text-base font-semibold text-slate-900">
+                {pick('Personnaliser les catégories', 'Hamboatra ny sokajy')}
+              </h2>
               <button
                 type="button"
                 onClick={() => setCatModalOpen(false)}
                 className="p-1.5 text-slate-500"
+                aria-label={t('action_close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1101,7 +1225,10 @@ export function ProductsView({
                   type="text"
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="Nom de la catégorie (ex. High-tech, Bijoux)"
+                  placeholder={pick(
+                    'Nom de la catégorie (ex. High-tech, Bijoux)',
+                    'Anaran’ny sokajy (oh. High-tech, Firavaka)',
+                  )}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                 />
                 <div className="flex gap-2">
@@ -1109,14 +1236,14 @@ export function ProductsView({
                     type="text"
                     value={newCatDesc}
                     onChange={(e) => setNewCatDesc(e.target.value)}
-                    placeholder="Description courte (optionnel)"
+                    placeholder={pick('Description courte (optionnel)', 'Famaritana fohy (safidy)')}
                     className="flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg"
                   />
                   <button
                     type="submit"
                     className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg whitespace-nowrap"
                   >
-                    {editingCatId ? 'Modifier' : 'Ajouter'}
+                    {editingCatId ? t('action_edit') : t('action_add')}
                   </button>
                 </div>
               </form>
@@ -1140,16 +1267,16 @@ export function ProductsView({
                         }}
                         className="text-slate-600 hover:text-[#0F4C3A]"
                       >
-                        Modifier
+                        {t('action_edit')}
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           onDeleteCategory(cat.id);
-                          onNotify('Catégorie supprimée.');
+                          onNotify(pick('Catégorie supprimée.', 'Voafafa ny sokajy.'));
                         }}
                         className="text-slate-400 hover:text-rose-600"
-                        aria-label="Supprimer"
+                        aria-label={t('action_delete')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>

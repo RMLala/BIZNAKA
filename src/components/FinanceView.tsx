@@ -21,17 +21,20 @@ import type {
   TreasuryDirection,
 } from '../types/biznaka';
 import {
-  PAYMENT_METHOD_LABELS,
   TREASURY_CATEGORY_LABELS,
   exportToCsv,
   formatAr,
   formatDateShort,
   getOrderRemaining,
   getOrderTotal,
+  getPaymentMethodLabel,
   getPurchaseLandedTotalAr,
+  getTreasuryCategoryLabel,
 } from '../lib/format';
 import { DEFAULT_PERIOD, matchesPeriod } from '../lib/period';
+import { useI18n } from '../lib/i18n';
 import { PeriodFilter } from './PeriodFilter';
+import { KpiInfoTip } from './KpiInfoTip';
 
 interface FinanceViewProps {
   state: BiznakaState;
@@ -74,6 +77,7 @@ export function FinanceView({
   onOpenOrder,
   onNotify,
 }: FinanceViewProps) {
+  const { t, lang, pick } = useI18n();
   const [tab, setTab] = useState<'journal' | 'creances' | 'dettes'>(initialTab);
   const [search, setSearch] = useState('');
   const [period, setPeriod] = useState<PeriodFilterValue>(DEFAULT_PERIOD);
@@ -176,29 +180,29 @@ export function FinanceView({
   const filteredTx = useMemo(() => {
     const q = search.trim().toLowerCase();
     return [...state.transactions]
-      .filter((t) => {
-        if (!matchesPeriod(t.date, period)) return false;
-        if (walletFilter !== 'tous' && t.wallet !== walletFilter) return false;
-        if (directionFilter !== 'tous' && t.direction !== directionFilter) return false;
+      .filter((tx) => {
+        if (!matchesPeriod(tx.date, period)) return false;
+        if (walletFilter !== 'tous' && tx.wallet !== walletFilter) return false;
+        if (directionFilter !== 'tous' && tx.direction !== directionFilter) return false;
         if (!q) return true;
         return (
-          t.label.toLowerCase().includes(q) ||
-          t.reference.toLowerCase().includes(q) ||
-          TREASURY_CATEGORY_LABELS[t.category].toLowerCase().includes(q)
+          tx.label.toLowerCase().includes(q) ||
+          tx.reference.toLowerCase().includes(q) ||
+          getTreasuryCategoryLabel(tx.category, lang).toLowerCase().includes(q)
         );
       })
       .sort((a, b) => {
         const cmp = sortBy === 'date' ? a.date.localeCompare(b.date) : a.amountAr - b.amountAr;
         return sortDir === 'desc' ? -cmp : cmp;
       });
-  }, [state.transactions, period, search, walletFilter, directionFilter, sortBy, sortDir]);
+  }, [state.transactions, period, search, walletFilter, directionFilter, sortBy, sortDir, lang]);
 
   const periodFlow = useMemo(() => {
     let totalIn = 0;
     let totalOut = 0;
-    for (const t of filteredTx) {
-      if (t.direction === 'in') totalIn += t.amountAr;
-      else totalOut += t.amountAr;
+    for (const tx of filteredTx) {
+      if (tx.direction === 'in') totalIn += tx.amountAr;
+      else totalOut += tx.amountAr;
     }
     return { totalIn, totalOut, net: totalIn - totalOut };
   }, [filteredTx]);
@@ -250,7 +254,7 @@ export function FinanceView({
         reference: txRef.trim(),
         date: new Date(txDate).toISOString(),
       });
-      onNotify('Mouvement modifié.');
+      onNotify(pick('Mouvement modifié.', 'Voaova ny fivezivezena vola.'));
     } else {
       onAddTransaction({
         id: `t-${Date.now()}`,
@@ -262,7 +266,12 @@ export function FinanceView({
         label: txLabel.trim(),
         reference: txRef.trim(),
       });
-      onNotify('Mouvement enregistré dans la trésorerie.');
+      onNotify(
+        pick(
+          'Mouvement enregistré dans la trésorerie.',
+          'Voarakitra ao amin’ny fitantanam-bola ny fivezivezena.',
+        ),
+      );
     }
     setTxModalOpen(false);
   };
@@ -310,7 +319,11 @@ export function FinanceView({
       });
       setDebtModalOpen(false);
       setEditingDebt(null);
-      onNotify(debtKind === 'creance' ? 'Créance modifiée.' : 'Dette modifiée.');
+      onNotify(
+        debtKind === 'creance'
+          ? pick('Créance modifiée.', 'Voaova ny vola mbola ho raisina.')
+          : pick('Dette modifiée.', 'Voaova ny trosa.'),
+      );
       return;
     }
     onAddManualDebt({
@@ -330,7 +343,11 @@ export function FinanceView({
     setDebtPhone('');
     setDebtLabel('');
     setDebtNote('');
-    onNotify(debtKind === 'creance' ? 'Créance ajoutée.' : 'Dette ajoutée.');
+    onNotify(
+      debtKind === 'creance'
+        ? pick('Créance ajoutée.', 'Tafiditra ny vola mbola ho raisina.')
+        : pick('Dette ajoutée.', 'Tafiditra ny trosa.'),
+    );
   };
 
   const openSettle = (
@@ -357,25 +374,38 @@ export function FinanceView({
     } else {
       onSettleManualDebt(settleTarget.id, amt, settleWallet);
     }
-    onNotify(`Règlement de ${formatAr(amt)} enregistré.`);
+    onNotify(
+      pick(
+        `Règlement de ${formatAr(amt)} enregistré.`,
+        `Voarakitra ny fandoavana ${formatAr(amt)}.`,
+      ),
+    );
     setSettleTarget(null);
   };
 
   const handleExportJournal = () => {
     exportToCsv(
       `biznaka-tresorerie-${new Date().toISOString().slice(0, 10)}.csv`,
-      ['Date', 'Sens', 'Catégorie', 'Compte', 'Libellé', 'Référence', 'Montant (Ar)'],
-      filteredTx.map((t) => [
-        t.date.slice(0, 10),
-        t.direction === 'in' ? 'Entrée' : 'Sortie',
-        TREASURY_CATEGORY_LABELS[t.category],
-        PAYMENT_METHOD_LABELS[t.wallet],
-        t.label,
-        t.reference,
-        t.direction === 'in' ? t.amountAr : -t.amountAr,
+      [
+        pick('Date', 'Daty'),
+        pick('Sens', 'Karazana'),
+        pick('Catégorie', 'Sokajy'),
+        pick('Compte', 'Kaonty'),
+        pick('Libellé', 'Antony'),
+        pick('Référence', 'Laharana'),
+        `${pick('Montant', 'Vola')} (Ar)`,
+      ],
+      filteredTx.map((tx) => [
+        tx.date.slice(0, 10),
+        tx.direction === 'in' ? pick('Entrée', 'Miditra') : pick('Sortie', 'Mivoaka'),
+        getTreasuryCategoryLabel(tx.category, lang),
+        getPaymentMethodLabel(tx.wallet, lang),
+        tx.label,
+        tx.reference,
+        tx.direction === 'in' ? tx.amountAr : -tx.amountAr,
       ]),
     );
-    onNotify('Journal exporté en CSV.');
+    onNotify(pick('Journal exporté en CSV.', 'Navoaka ho rakitra CSV ny tatitra.'));
   };
 
   return (
@@ -383,10 +413,13 @@ export function FinanceView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Trésorerie, créances & dettes
+            {pick('Trésorerie, créances & dettes', 'Fitantanam-bola, trosa & vola raisina')}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Suivez vos soldes MVola, Orange Money, Airtel Money, espèces, impayés clients et dettes transit/fournisseurs.
+            {pick(
+              'Suivez vos soldes MVola, Orange Money, Airtel Money, espèces, impayés clients et dettes transit/fournisseurs.',
+              'Araho ny tahiry MVola, Orange Money, Airtel Money, vola taratasy, tsy mbola voaloan’ny mpanjifa ary trosa amin’ny mpamatsy.',
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -395,59 +428,129 @@ export function FinanceView({
             onClick={() => openNewTx('in')}
             className="px-3.5 py-2 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
-            + Entrée
+            {pick('+ Entrée', '+ Vola miditra')}
           </button>
           <button
             type="button"
             onClick={() => openNewTx('out')}
             className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] whitespace-nowrap"
           >
-            + Dépense
+            {pick('+ Dépense', '+ Fandaniana')}
           </button>
         </div>
       </div>
 
-      {/* Clickable KPI strip */}
+      {/* Clickable KPI strip with Formula InfoTooltips */}
       <div className="border border-slate-200 rounded-xl grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border-color)] overflow-hidden">
-        <button
-          type="button"
+        <div
+          role="button"
+          tabIndex={0}
           onClick={() => setTab('journal')}
-          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setTab('journal');
+            }
+          }}
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C3A]"
         >
-          <p className="text-[11px] sm:text-xs text-slate-500">Trésorerie disponible</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] sm:text-xs text-slate-500">
+              {pick('Trésorerie disponible', 'Tahiry vola azo ampiasaina')}
+            </p>
+            <KpiInfoTip
+              title={pick('Trésorerie disponible', 'Tahiry vola azo ampiasaina')}
+              formula={pick(
+                'Σ Entrées − Σ Sorties sur tous les portefeuilles (MVola + Orange Money + Airtel Money + Espèces + Banque)',
+                'Σ Vola miditra − Σ Vola mivoaka amin’ny kaonty 5 (MVola + Orange Money + Airtel Money + Vola taratasy + Banky)',
+              )}
+            />
+          </div>
           <p className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {formatAr(totalCash)}
           </p>
-          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500">5 comptes cumulés</p>
-        </button>
-        <button
-          type="button"
+          <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500">
+            {pick('5 comptes cumulés', 'Kaonty 5 mitambatra')}
+          </p>
+        </div>
+
+        <div
+          role="button"
+          tabIndex={0}
           onClick={() => setTab('creances')}
-          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setTab('creances');
+            }
+          }}
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C3A]"
         >
-          <p className="text-[11px] sm:text-xs text-slate-500">Créances à encaisser</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] sm:text-xs text-slate-500">
+              {pick('Créances à encaisser', 'Vola mbola ho raisina')}
+            </p>
+            <KpiInfoTip
+              title={pick('Créances à encaisser', 'Vola mbola ho raisina')}
+              formula={pick(
+                'Σ (Total − Payé) des commandes non annulées + Σ (Total − Payé) des créances manuelles',
+                'Σ (Fitambarany − Voaloa) amin’ny baiko tsy nofoanana + Σ (Fitambarany − Voaloa) amin’ny vola horaisina hafa',
+              )}
+            />
+          </div>
           <p className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono text-[#0F4C3A] tabular-nums">
             {formatAr(totalReceivables)}
           </p>
           <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-            {orderReceivables.length + manualReceivables.length} dossier(s)
+            {orderReceivables.length + manualReceivables.length} {pick('dossier(s)', 'antontan-taratasy')}
           </p>
-        </button>
-        <button
-          type="button"
+        </div>
+
+        <div
+          role="button"
+          tabIndex={0}
           onClick={() => setTab('dettes')}
-          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setTab('dettes');
+            }
+          }}
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C3A]"
         >
-          <p className="text-[11px] sm:text-xs text-slate-500">Dettes à régler</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] sm:text-xs text-slate-500">
+              {pick('Dettes à régler', 'Trosa mbola aloa')}
+            </p>
+            <KpiInfoTip
+              title={pick('Dettes à régler', 'Trosa mbola aloa')}
+              formula={pick(
+                'Σ (Coût rendu − Payé) des achats fournisseurs + Σ (Total − Payé) des dettes manuelles',
+                'Σ (Total entana miditra − Voaloa) amin’ny mpamatsy + Σ (Fitambarany − Voaloa) amin’ny trosa hafa',
+              )}
+            />
+          </div>
           <p className="mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono text-amber-700 tabular-nums">
             {formatAr(totalDebts)}
           </p>
           <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-            {purchaseDebts.length + manualPayables.length} échéance(s)
+            {purchaseDebts.length + manualPayables.length} {pick('échéance(s)', 'fe-potoana')}
           </p>
-        </button>
+        </div>
+
         <div className="bg-white p-3.5 sm:p-5">
-          <p className="text-[11px] sm:text-xs text-slate-500">Position nette estimée</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] sm:text-xs text-slate-500">
+              {pick('Position nette estimée', 'Toeram-bola madio tombanana')}
+            </p>
+            <KpiInfoTip
+              title={pick('Position nette estimée', 'Toeram-bola madio tombanana')}
+              formula={pick(
+                'Trésorerie disponible + Créances à encaisser − Dettes à régler',
+                'Tahiry vola azo ampiasaina + Vola mbola ho raisina − Trosa mbola aloa',
+              )}
+            />
+          </div>
           <p
             className={`mt-1 sm:mt-2 text-base sm:text-2xl font-bold font-mono tabular-nums ${
               netPosition >= 0 ? 'text-slate-900' : 'text-rose-700'
@@ -456,26 +559,45 @@ export function FinanceView({
             {formatAr(netPosition)}
           </p>
           <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 truncate">
-            Dispo + créances − dettes
+            {pick('Dispo + créances − dettes', 'Tahiry + raisina − aloa')}
           </p>
         </div>
       </div>
 
-      {/* Wallets strip */}
+      {/* Wallets strip with Formula InfoTooltips */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {WALLETS.map((w) => (
-          <button
+          <div
             key={w}
-            type="button"
+            role="button"
+            tabIndex={0}
             onClick={() => {
               setTab('journal');
               setWalletFilter(walletFilter === w ? 'tous' : w);
             }}
-            className={`bg-white border rounded-xl p-3.5 sm:p-4 text-left transition-colors min-w-0 ${
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setTab('journal');
+                setWalletFilter(walletFilter === w ? 'tous' : w);
+              }
+            }}
+            className={`bg-white border rounded-xl p-3.5 sm:p-4 text-left transition-colors min-w-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F4C3A] ${
               walletFilter === w ? 'border-[#0F4C3A]' : 'border-slate-200 hover:border-slate-300'
             }`}
           >
-            <p className="text-xs text-slate-500 truncate">{PAYMENT_METHOD_LABELS[w]}</p>
+            <div className="flex items-center justify-between gap-1">
+              <p className="text-xs text-slate-500 truncate">
+                {getPaymentMethodLabel(w, lang)}
+              </p>
+              <KpiInfoTip
+                title={getPaymentMethodLabel(w, lang)}
+                formula={pick(
+                  `Σ Entrées − Σ Sorties enregistrées sur le compte « ${getPaymentMethodLabel(w, lang)} »`,
+                  `Σ Vola miditra − Σ Vola mivoaka ao amin’ny kaonty « ${getPaymentMethodLabel(w, lang)} »`,
+                )}
+              />
+            </div>
             <p
               className={`mt-1.5 text-sm font-bold font-mono tabular-nums break-words ${
                 walletBalances[w] >= 0 ? 'text-slate-900' : 'text-rose-700'
@@ -483,7 +605,7 @@ export function FinanceView({
             >
               {formatAr(walletBalances[w])}
             </p>
-          </button>
+          </div>
         ))}
       </div>
 
@@ -497,7 +619,7 @@ export function FinanceView({
               tab === 'journal' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Journal de caisse
+            {pick('Journal de caisse', 'Tatitry ny vola')}
           </button>
           <button
             type="button"
@@ -506,7 +628,7 @@ export function FinanceView({
               tab === 'creances' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Créances ({orderReceivables.length + manualReceivables.length})
+            {pick('Créances', 'Vola raisina')} ({orderReceivables.length + manualReceivables.length})
           </button>
           <button
             type="button"
@@ -515,7 +637,7 @@ export function FinanceView({
               tab === 'dettes' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Dettes ({purchaseDebts.length + manualPayables.length})
+            {pick('Dettes', 'Trosa aloa')} ({purchaseDebts.length + manualPayables.length})
           </button>
         </div>
 
@@ -526,7 +648,7 @@ export function FinanceView({
             className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 hover:text-[#0F4C3A] self-start sm:self-auto"
           >
             <Download className="w-3.5 h-3.5" />
-            Exporter CSV
+            {pick('Exporter CSV', 'Havoaka CSV')}
           </button>
         ) : (
           <button
@@ -535,7 +657,9 @@ export function FinanceView({
             className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F4C3A] hover:underline self-start sm:self-auto"
           >
             <Plus className="w-3.5 h-3.5" />
-            {tab === 'creances' ? 'Ajouter créance manuelle' : 'Ajouter dette manuelle'}
+            {tab === 'creances'
+              ? pick('Ajouter créance manuelle', 'Hanampy vola mbola ho raisina')
+              : pick('Ajouter dette manuelle', 'Hanampy trosa mbola aloa')}
           </button>
         )}
       </div>
@@ -549,7 +673,7 @@ export function FinanceView({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Rechercher libellé, référence..."
+                placeholder={pick('Rechercher libellé, référence...', 'Hitady antony, laharana...')}
                 className="pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg w-full focus:outline-none focus:border-[#0F4C3A]"
               />
             </div>
@@ -559,19 +683,19 @@ export function FinanceView({
               onChange={(e) => setDirectionFilter(e.target.value as TreasuryDirection | 'tous')}
               className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
             >
-              <option value="tous">Entrées & sorties</option>
-              <option value="in">Entrées uniquement</option>
-              <option value="out">Sorties uniquement</option>
+              <option value="tous">{pick('Entrées & sorties', 'Miditra & Mivoaka')}</option>
+              <option value="in">{pick('Entrées uniquement', 'Vola miditra ihany')}</option>
+              <option value="out">{pick('Sorties uniquement', 'Vola mivoaka ihany')}</option>
             </select>
             <select
               value={walletFilter}
               onChange={(e) => setWalletFilter(e.target.value as PaymentMethod | 'tous')}
               className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
             >
-              <option value="tous">Tous les comptes</option>
+              <option value="tous">{pick('Tous les comptes', 'Kaonty rehetra')}</option>
               {WALLETS.map((w) => (
                 <option key={w} value={w}>
-                  {PAYMENT_METHOD_LABELS[w]}
+                  {getPaymentMethodLabel(w, lang)}
                 </option>
               ))}
             </select>
@@ -579,20 +703,33 @@ export function FinanceView({
 
           <div className="bg-white border border-slate-200 rounded-xl px-5 py-3 flex flex-wrap items-center gap-x-6 gap-y-1.5 text-xs">
             <span className="text-slate-500">
-              {filteredTx.length} mouvement{filteredTx.length > 1 ? 's' : ''}
+              {filteredTx.length}{' '}
+              {pick(
+                `mouvement${filteredTx.length > 1 ? 's' : ''}`,
+                'fivezivezena',
+              )}
             </span>
             <span className="text-slate-600 tabular-nums">
-              Entrées : <strong className="font-mono text-emerald-700">+{formatAr(periodFlow.totalIn)}</strong>
+              {pick('Entrées :', 'Miditra :')}{' '}
+              <strong className="font-mono text-emerald-700">+{formatAr(periodFlow.totalIn)}</strong>
             </span>
             <span className="text-slate-600 tabular-nums">
-              Sorties : <strong className="font-mono text-rose-700">-{formatAr(periodFlow.totalOut)}</strong>
+              {pick('Sorties :', 'Mivoaka :')}{' '}
+              <strong className="font-mono text-rose-700">-{formatAr(periodFlow.totalOut)}</strong>
             </span>
-            <span className="text-slate-600 tabular-nums">
-              Flux net :{' '}
+            <span className="inline-flex items-center gap-1 text-slate-600 tabular-nums">
+              {pick('Flux net :', 'Fikoriana madio :')}{' '}
               <strong className={`font-mono ${periodFlow.net >= 0 ? 'text-[#0F4C3A]' : 'text-rose-700'}`}>
                 {periodFlow.net >= 0 ? '+' : ''}
                 {formatAr(periodFlow.net)}
               </strong>
+              <KpiInfoTip
+                title={pick('Flux net de la période', 'Fikoriana madio amin’ny fotoana')}
+                formula={pick(
+                  'Σ Entrées filtrées − Σ Sorties filtrées sur la période et les filtres sélectionnés',
+                  'Σ Vola miditra voasivana − Σ Vola mivoaka voasivana amin’ny sivana rehetra',
+                )}
+              />
             </span>
           </div>
 
@@ -607,21 +744,21 @@ export function FinanceView({
                         onClick={() => toggleSort('date')}
                         className="inline-flex items-center gap-1 hover:text-slate-900"
                       >
-                        Date
+                        {pick('Date', 'Daty')}
                         {sortBy === 'date' &&
                           (sortDir === 'desc' ? <ArrowDown className="w-3 h-3" /> : <ArrowUp className="w-3 h-3" />)}
                       </button>
                     </th>
-                    <th className="py-3 px-4">Libellé & catégorie</th>
-                    <th className="py-3 px-4">Compte</th>
-                    <th className="py-3 px-4">Réf.</th>
+                    <th className="py-3 px-4">{pick('Libellé & catégorie', 'Antony & sokajy')}</th>
+                    <th className="py-3 px-4">{pick('Compte', 'Kaonty')}</th>
+                    <th className="py-3 px-4">{pick('Réf.', 'Laharana')}</th>
                     <th className="py-3 px-5 text-right">
                       <button
                         type="button"
                         onClick={() => toggleSort('amount')}
                         className="inline-flex items-center gap-1 hover:text-slate-900"
                       >
-                        Montant
+                        {pick('Montant', 'Vola')}
                         {sortBy === 'amount' &&
                           (sortDir === 'desc' ? <ArrowDown className="w-3 h-3" /> : <ArrowUp className="w-3 h-3" />)}
                       </button>
@@ -629,34 +766,36 @@ export function FinanceView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {filteredTx.map((t) => (
+                  {filteredTx.map((tx) => (
                     <tr
-                      key={t.id}
-                      onClick={() => openEditTx(t)}
+                      key={tx.id}
+                      onClick={() => openEditTx(tx)}
                       className="hover:bg-slate-50 cursor-pointer"
                     >
                       <td className="py-3 px-5 font-mono text-xs text-slate-600 whitespace-nowrap tabular-nums">
-                        {formatDateShort(t.date)}
+                        {formatDateShort(tx.date)}
                       </td>
                       <td className="py-3 px-4">
-                        <p className="font-medium text-slate-900">{t.label}</p>
-                        <p className="text-xs text-slate-500">{TREASURY_CATEGORY_LABELS[t.category]}</p>
+                        <p className="font-medium text-slate-900">{tx.label}</p>
+                        <p className="text-xs text-slate-500">
+                          {getTreasuryCategoryLabel(tx.category, lang)}
+                        </p>
                       </td>
                       <td className="py-3 px-4 text-xs text-slate-600 whitespace-nowrap">
-                        {PAYMENT_METHOD_LABELS[t.wallet]}
+                        {getPaymentMethodLabel(tx.wallet, lang)}
                       </td>
                       <td className="py-3 px-4 font-mono text-xs text-slate-500 whitespace-nowrap">
-                        {t.reference || '—'}
+                        {tx.reference || '—'}
                       </td>
                       <td
                         className={`py-3 px-5 text-right font-mono font-medium whitespace-nowrap tabular-nums ${
-                          t.direction === 'in' ? 'text-emerald-700' : 'text-slate-900'
+                          tx.direction === 'in' ? 'text-emerald-700' : 'text-slate-900'
                         }`}
                       >
                         <span className="inline-flex items-center gap-2">
                           <span>
-                            {t.direction === 'in' ? '+' : '-'}
-                            {formatAr(t.amountAr)}
+                            {tx.direction === 'in' ? '+' : '-'}
+                            {formatAr(tx.amountAr)}
                           </span>
                           <Pencil className="w-3 h-3 text-slate-400" />
                         </span>
@@ -666,7 +805,7 @@ export function FinanceView({
                   {filteredTx.length === 0 && (
                     <tr>
                       <td colSpan={5} className="py-10 text-center text-sm text-slate-500">
-                        Aucun mouvement trouvé.
+                        {pick('Aucun mouvement trouvé.', 'Tsy misy fivezivezena vola hita.')}
                       </td>
                     </tr>
                   )}
@@ -683,11 +822,11 @@ export function FinanceView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 bg-slate-50/60">
-                  <th className="py-3 px-5">Client / Débiteur</th>
-                  <th className="py-3 px-4">Origine</th>
-                  <th className="py-3 px-4">Échéance</th>
-                  <th className="py-3 px-4 text-right">Reste à encaisser</th>
-                  <th className="py-3 px-5 text-right">Action</th>
+                  <th className="py-3 px-5">{pick('Client / Débiteur', 'Mpanjifa / Mpitrosa')}</th>
+                  <th className="py-3 px-4">{pick('Origine', 'Fiaviana')}</th>
+                  <th className="py-3 px-4">{pick('Échéance', 'Fe-potoana')}</th>
+                  <th className="py-3 px-4 text-right">{pick('Reste à encaisser', 'Sisa mbola ho raisina')}</th>
+                  <th className="py-3 px-5 text-right">{pick('Action', 'Hetsika')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -702,14 +841,14 @@ export function FinanceView({
                         {order.customerName}
                       </button>
                       <p className="text-xs font-mono text-slate-500 tabular-nums">
-                        {order.customerPhone} · Total {formatAr(total)}
+                        {order.customerPhone} · {pick('Total', 'Fitambarany')} {formatAr(total)}
                       </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-600 font-mono">
                       {order.reference}
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-600 font-mono tabular-nums">
-                      {order.dueDate || 'À la livraison'}
+                      {order.dueDate || pick('À la livraison', 'Rehefa tonga ny entana')}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono font-semibold text-[#0F4C3A] tabular-nums whitespace-nowrap">
                       {formatAr(remaining)}
@@ -721,14 +860,14 @@ export function FinanceView({
                           openSettle(
                             'order',
                             order.id,
-                            `Encaissement ${order.reference} (${order.customerName})`,
+                            `${pick('Encaissement', 'Fandraisana vola')} ${order.reference} (${order.customerName})`,
                             remaining,
                             order.paymentMethod,
                           )
                         }
                         className="px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
                       >
-                        Encaisser
+                        {pick('Encaisser', 'Raiso')}
                       </button>
                     </td>
                   </tr>
@@ -741,7 +880,9 @@ export function FinanceView({
                         <p className="font-medium text-slate-900">{d.partyName}</p>
                         <p className="text-xs text-slate-500">{d.label}</p>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-slate-600">Créance manuelle</td>
+                      <td className="py-3.5 px-4 text-xs text-slate-600">
+                        {pick('Créance manuelle', 'Vola raisina nosoratana')}
+                      </td>
                       <td className="py-3.5 px-4 text-xs font-mono text-slate-600 tabular-nums">
                         {d.dueDate || '—'}
                       </td>
@@ -754,13 +895,13 @@ export function FinanceView({
                           onClick={() => openSettle('manual', d.id, `${d.partyName} — ${d.label}`, rem, 'mvola')}
                           className="px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
                         >
-                          Encaisser
+                          {pick('Encaisser', 'Raiso')}
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditDebt(d)}
                           className="px-2 py-1.5 text-slate-600 hover:text-[#0F4C3A] align-middle"
-                          aria-label="Modifier la créance"
+                          aria-label={t('action_edit')}
                         >
                           <Pencil className="w-3.5 h-3.5 inline" />
                         </button>
@@ -768,7 +909,7 @@ export function FinanceView({
                           type="button"
                           onClick={() => onDeleteManualDebt(d.id)}
                           className="text-slate-400 hover:text-rose-600 align-middle"
-                          aria-label="Supprimer"
+                          aria-label={t('action_delete')}
                         >
                           <Trash2 className="w-3.5 h-3.5 inline" />
                         </button>
@@ -779,7 +920,7 @@ export function FinanceView({
                 {orderReceivables.length === 0 && manualReceivables.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-10 text-center text-sm text-slate-500">
-                      Aucune créance client en attente.
+                      {pick('Aucune créance client en attente.', 'Tsy misy vola mbola ho raisina miandry.')}
                     </td>
                   </tr>
                 )}
@@ -795,11 +936,11 @@ export function FinanceView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 bg-slate-50/60">
-                  <th className="py-3 px-5">Fournisseur / Transitaire</th>
-                  <th className="py-3 px-4">Dossier</th>
-                  <th className="py-3 px-4">Échéance</th>
-                  <th className="py-3 px-4 text-right">Reste à payer</th>
-                  <th className="py-3 px-5 text-right">Action</th>
+                  <th className="py-3 px-5">{pick('Fournisseur / Transitaire', 'Mpamatsy / Kargo')}</th>
+                  <th className="py-3 px-4">{pick('Dossier', 'Antontan-taratasy')}</th>
+                  <th className="py-3 px-4">{pick('Échéance', 'Fe-potoana')}</th>
+                  <th className="py-3 px-4 text-right">{pick('Reste à payer', 'Sisa aloa')}</th>
+                  <th className="py-3 px-5 text-right">{pick('Action', 'Hetsika')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -808,7 +949,8 @@ export function FinanceView({
                     <td className="py-3.5 px-5">
                       <p className="font-medium text-slate-900">{po.supplierName}</p>
                       <p className="text-xs text-slate-500 tabular-nums">
-                        Total rendu {formatAr(total)} · Payé {formatAr(po.amountPaidAr)}
+                        {pick('Total rendu', 'Total tonga')} {formatAr(total)} · {pick('Payé', 'Efa voaloa')}{' '}
+                        {formatAr(po.amountPaidAr)}
                       </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs font-mono text-slate-600">
@@ -827,14 +969,14 @@ export function FinanceView({
                           openSettle(
                             'purchase',
                             po.id,
-                            `Règlement ${po.reference} (${po.supplierName})`,
+                            `${pick('Règlement', 'Fandoavana')} ${po.reference} (${po.supplierName})`,
                             remaining,
                             'mvola',
                           )
                         }
                         className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800"
                       >
-                        Régler
+                        {pick('Régler', 'Aloavy')}
                       </button>
                     </td>
                   </tr>
@@ -847,7 +989,9 @@ export function FinanceView({
                         <p className="font-medium text-slate-900">{d.partyName}</p>
                         <p className="text-xs text-slate-500">{d.label}</p>
                       </td>
-                      <td className="py-3.5 px-4 text-xs text-slate-600">Dette manuelle</td>
+                      <td className="py-3.5 px-4 text-xs text-slate-600">
+                        {pick('Dette manuelle', 'Trosa nosoratana')}
+                      </td>
                       <td className="py-3.5 px-4 text-xs font-mono text-slate-600 tabular-nums">
                         {d.dueDate || '—'}
                       </td>
@@ -860,13 +1004,13 @@ export function FinanceView({
                           onClick={() => openSettle('manual', d.id, `${d.partyName} — ${d.label}`, rem, 'mvola')}
                           className="px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-800"
                         >
-                          Régler
+                          {pick('Régler', 'Aloavy')}
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditDebt(d)}
                           className="px-2 py-1.5 text-slate-600 hover:text-[#0F4C3A] align-middle"
-                          aria-label="Modifier la dette"
+                          aria-label={t('action_edit')}
                         >
                           <Pencil className="w-3.5 h-3.5 inline" />
                         </button>
@@ -874,7 +1018,7 @@ export function FinanceView({
                           type="button"
                           onClick={() => onDeleteManualDebt(d.id)}
                           className="text-slate-400 hover:text-rose-600 align-middle"
-                          aria-label="Supprimer"
+                          aria-label={t('action_delete')}
                         >
                           <Trash2 className="w-3.5 h-3.5 inline" />
                         </button>
@@ -885,7 +1029,7 @@ export function FinanceView({
                 {purchaseDebts.length === 0 && manualPayables.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-10 text-center text-sm text-slate-500">
-                      Aucune dette à régler.
+                      {pick('Aucune dette à régler.', 'Tsy misy trosa aloa.')}
                     </td>
                   </tr>
                 )}
@@ -904,12 +1048,17 @@ export function FinanceView({
           >
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
-                {editingTx ? 'Modifier mouvement' : txDirection === 'in' ? 'Nouvelle entrée' : 'Nouvelle dépense'}
+                {editingTx
+                  ? pick('Modifier mouvement', 'Hanova fivezivezena vola')
+                  : txDirection === 'in'
+                    ? pick('Nouvelle entrée', 'Vola miditra vaovao')
+                    : pick('Nouvelle dépense', 'Fandaniana vaovao')}
               </h2>
               <button
                 type="button"
                 onClick={() => setTxModalOpen(false)}
                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label={t('action_close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -923,7 +1072,7 @@ export function FinanceView({
                     txDirection === 'in' ? 'bg-white text-emerald-700 shadow-sm' : 'text-slate-600'
                   }`}
                 >
-                  Entrée (+)
+                  {pick('Entrée (+)', 'Vola miditra (+)')}
                 </button>
                 <button
                   type="button"
@@ -932,23 +1081,27 @@ export function FinanceView({
                     txDirection === 'out' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
                   }`}
                 >
-                  Sortie (−)
+                  {pick('Sortie (−)', 'Vola mivoaka (−)')}
                 </button>
               </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Libellé *</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Libellé *', 'Antony *')}
+                </span>
                 <input
                   required
                   type="text"
                   value={txLabel}
                   onChange={(e) => setTxLabel(e.target.value)}
-                  placeholder="Ex. Boost Facebook Live du samedi"
+                  placeholder={pick('Ex. Boost Facebook Live du samedi', 'Oh. Boost Facebook asabotsy')}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Montant (Ar) *</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Montant (Ar) *', 'Vola (Ar) *')}
+                  </span>
                   <input
                     required
                     type="number"
@@ -959,7 +1112,9 @@ export function FinanceView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Date</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Date', 'Daty')}
+                  </span>
                   <input
                     type="date"
                     value={txDate}
@@ -970,7 +1125,9 @@ export function FinanceView({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Compte</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Compte', 'Kaonty')}
+                  </span>
                   <select
                     value={txWallet}
                     onChange={(e) => setTxWallet(e.target.value as PaymentMethod)}
@@ -978,13 +1135,15 @@ export function FinanceView({
                   >
                     {WALLETS.map((w) => (
                       <option key={w} value={w}>
-                        {PAYMENT_METHOD_LABELS[w]}
+                        {getPaymentMethodLabel(w, lang)}
                       </option>
                     ))}
                   </select>
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Catégorie</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Catégorie', 'Sokajy')}
+                  </span>
                   <select
                     value={txCategory}
                     onChange={(e) => setTxCategory(e.target.value as TreasuryCategory)}
@@ -992,14 +1151,16 @@ export function FinanceView({
                   >
                     {(Object.keys(TREASURY_CATEGORY_LABELS) as TreasuryCategory[]).map((cat) => (
                       <option key={cat} value={cat}>
-                        {TREASURY_CATEGORY_LABELS[cat]}
+                        {getTreasuryCategoryLabel(cat, lang)}
                       </option>
                     ))}
                   </select>
                 </label>
               </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Référence (MVola / reçu)</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Référence (MVola / reçu)', 'Laharana (MVola / tapakila)')}
+                </span>
                 <input
                   type="text"
                   value={txRef}
@@ -1015,11 +1176,11 @@ export function FinanceView({
                   onClick={() => {
                     onDeleteTransaction(editingTx.id);
                     setTxModalOpen(false);
-                    onNotify('Mouvement supprimé.');
+                    onNotify(pick('Mouvement supprimé.', 'Voafafa ny fivezivezena vola.'));
                   }}
                   className="text-xs font-medium text-rose-700 hover:underline"
                 >
-                  Supprimer
+                  {t('action_delete')}
                 </button>
               ) : (
                 <span />
@@ -1030,13 +1191,13 @@ export function FinanceView({
                   onClick={() => setTxModalOpen(false)}
                   className="px-3 py-2 text-sm text-slate-600"
                 >
-                  Annuler
+                  {t('action_cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C]"
                 >
-                  Enregistrer
+                  {t('action_save')}
                 </button>
               </div>
             </div>
@@ -1055,11 +1216,11 @@ export function FinanceView({
               <h2 className="text-base font-semibold text-slate-900">
                 {editingDebt
                   ? debtKind === 'creance'
-                    ? 'Modifier la créance'
-                    : 'Modifier la dette'
+                    ? pick('Modifier la créance', 'Hanova ny vola mbola ho raisina')
+                    : pick('Modifier la dette', 'Hanova ny trosa')
                   : debtKind === 'creance'
-                    ? 'Nouvelle créance client'
-                    : 'Nouvelle dette'}
+                    ? pick('Nouvelle créance client', 'Vola vaovao mbola ho raisina')
+                    : pick('Nouvelle dette', 'Trosa vaovao')}
               </h2>
               <button
                 type="button"
@@ -1068,13 +1229,16 @@ export function FinanceView({
                   setEditingDebt(null);
                 }}
                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label={t('action_close')}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Nom / Société *</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Nom / Société *', 'Anarana / Orinasa *')}
+                </span>
                 <input
                   required
                   type="text"
@@ -1084,7 +1248,9 @@ export function FinanceView({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Objet *</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Objet *', 'Antony *')}
+                </span>
                 <input
                   required
                   type="text"
@@ -1095,7 +1261,9 @@ export function FinanceView({
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Total (Ar) *</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Total (Ar) *', 'Fitambarany (Ar) *')}
+                  </span>
                   <input
                     required
                     type="number"
@@ -1106,7 +1274,9 @@ export function FinanceView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Déjà payé</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Déjà payé', 'Efa voaloa')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -1116,7 +1286,9 @@ export function FinanceView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Échéance</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Échéance', 'Fe-potoana')}
+                  </span>
                   <input
                     type="date"
                     value={debtDue}
@@ -1126,7 +1298,9 @@ export function FinanceView({
                 </label>
               </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Téléphone</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Téléphone', 'Finday')}
+                </span>
                 <input
                   type="text"
                   value={debtPhone}
@@ -1135,7 +1309,9 @@ export function FinanceView({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Note</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Note', 'Fanamarihana')}
+                </span>
                 <input
                   type="text"
                   value={debtNote}
@@ -1153,13 +1329,13 @@ export function FinanceView({
                 }}
                 className="px-3 py-2 text-sm text-slate-600"
               >
-                Annuler
+                {t('action_cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C]"
               >
-                {editingDebt ? 'Enregistrer' : 'Ajouter'}
+                {editingDebt ? t('action_save') : t('action_add')}
               </button>
             </div>
           </form>
@@ -1174,11 +1350,14 @@ export function FinanceView({
             className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
-              <h2 className="text-base font-semibold text-slate-900">Enregistrer un règlement</h2>
+              <h2 className="text-base font-semibold text-slate-900">
+                {pick('Enregistrer un règlement', 'Hirakitra fandoavam-bola')}
+              </h2>
               <button
                 type="button"
                 onClick={() => setSettleTarget(null)}
                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label={t('action_close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1186,11 +1365,14 @@ export function FinanceView({
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <p className="text-sm text-slate-700">{settleTarget.title}</p>
               <p className="text-xs text-slate-500 tabular-nums">
-                Solde restant : <span className="font-mono font-semibold text-slate-900">{formatAr(settleTarget.remaining)}</span>
+                {pick('Solde restant :', 'Sisa tavela :')}{' '}
+                <span className="font-mono font-semibold text-slate-900">{formatAr(settleTarget.remaining)}</span>
               </p>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Montant versé (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Montant versé (Ar)', 'Vola aloa (Ar)')}
+                  </span>
                   <input
                     required
                     type="number"
@@ -1202,7 +1384,9 @@ export function FinanceView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Compte</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Compte', 'Kaonty')}
+                  </span>
                   <select
                     value={settleWallet}
                     onChange={(e) => setSettleWallet(e.target.value as PaymentMethod)}
@@ -1210,14 +1394,16 @@ export function FinanceView({
                   >
                     {WALLETS.map((w) => (
                       <option key={w} value={w}>
-                        {PAYMENT_METHOD_LABELS[w]}
+                        {getPaymentMethodLabel(w, lang)}
                       </option>
                     ))}
                   </select>
                 </label>
               </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Référence paiement</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Référence paiement', 'Laharana fandoavana')}
+                </span>
                 <input
                   type="text"
                   value={settleRef}
@@ -1233,13 +1419,13 @@ export function FinanceView({
                 onClick={() => setSettleTarget(null)}
                 className="px-3 py-2 text-sm text-slate-600"
               >
-                Annuler
+                {t('action_cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C]"
               >
-                Confirmer
+                {pick('Confirmer', 'Hamafiso')}
               </button>
             </div>
           </form>

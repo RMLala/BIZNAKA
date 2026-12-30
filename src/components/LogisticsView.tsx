@@ -11,14 +11,17 @@ import type {
 } from '../types/biznaka';
 import {
   DELIVERY_MODE_LABELS,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_STATUS_LABELS,
   formatAr,
+  getDeliveryModeLabel,
   getOrderRemaining,
   getOrderTotal,
+  getPaymentMethodLabel,
+  getPaymentStatusMeta,
 } from '../lib/format';
 import { DEFAULT_PERIOD, matchesPeriod } from '../lib/period';
+import { useI18n } from '../lib/i18n';
 import { PeriodFilter } from './PeriodFilter';
+import { KpiInfoTip } from './KpiInfoTip';
 
 interface LogisticsViewProps {
   state: BiznakaState;
@@ -49,6 +52,7 @@ export function LogisticsView({
   onSelectOrder,
   onNotify,
 }: LogisticsViewProps) {
+  const { t, lang, pick } = useI18n();
   const [tab, setTab] = useState<'livreurs' | 'paiements' | 'livraisons' | 'tarifs'>(initialTab);
   const [period, setPeriod] = useState<PeriodFilterValue>(DEFAULT_PERIOD);
   const [cashToReturnOnly, setCashToReturnOnly] = useState(false);
@@ -168,7 +172,7 @@ export function LogisticsView({
         defaultFeeAr: Number(cFee) || 0,
         note: cNote.trim(),
       });
-      onNotify('Livreur modifié.');
+      onNotify(pick('Livreur modifié.', 'Voaova ny mpanatitra.'));
     } else {
       onAddCourier({
         id: `cr-${Date.now()}`,
@@ -180,7 +184,7 @@ export function LogisticsView({
         active: true,
         note: cNote.trim(),
       });
-      onNotify('Livreur ajouté.');
+      onNotify(pick('Livreur ajouté.', 'Tafiditra ny mpanatitra.'));
     }
     setCourierModal(false);
   };
@@ -190,7 +194,7 @@ export function LogisticsView({
     setZLabel('');
     setZGroup('tana');
     setZFee(5000);
-    setZDelay('2 à 4 h');
+    setZDelay(pick('2 à 4 h', 'Ora 2 hatramin’ny 4'));
     setZoneModal(true);
   };
 
@@ -208,10 +212,10 @@ export function LogisticsView({
     if (!zLabel.trim()) return;
     if (editingZone) {
       onUpdateZone({ ...editingZone, label: zLabel.trim(), group: zGroup, feeAr: Number(zFee) || 0, delay: zDelay.trim() });
-      onNotify('Zone modifiée.');
+      onNotify(pick('Zone modifiée.', 'Voaova ny faritra.'));
     } else {
       onAddZone({ id: `z-${Date.now()}`, label: zLabel.trim(), group: zGroup, feeAr: Number(zFee) || 0, delay: zDelay.trim() });
-      onNotify('Zone ajoutée.');
+      onNotify(pick('Zone ajoutée.', 'Tafiditra ny faritra.'));
     }
     setZoneModal(false);
   };
@@ -221,10 +225,13 @@ export function LogisticsView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Livreurs, tournées & Mobile Money
+            {pick('Livreurs, tournées & Mobile Money', 'Mpanatitra, dia & Mobile Money')}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Suivi des motards, colis province, espèces à reverser et validation des paiements.
+            {pick(
+              'Suivi des motards, colis province, espèces à reverser et validation des paiements.',
+              'Fanaraha-maso ny mpitondra môtô, entana any amin’ny faritany, vola mbola haverina ary fanamarinana fandoavam-bola.',
+            )}
           </p>
         </div>
         <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full self-start sm:self-auto">
@@ -235,7 +242,7 @@ export function LogisticsView({
               tab === 'livreurs' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Livreurs ({state.couriers.length})
+            {pick('Livreurs', 'Mpanatitra')} ({state.couriers.length})
           </button>
           <button
             type="button"
@@ -244,7 +251,7 @@ export function LogisticsView({
               tab === 'livraisons' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Tournées ({activeDeliveries.length})
+            {pick('Tournées', 'Dia')} ({activeDeliveries.length})
           </button>
           <button
             type="button"
@@ -253,7 +260,7 @@ export function LogisticsView({
               tab === 'paiements' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Paiements ({pendingPayments.length})
+            {pick('Paiements', 'Fandoavana')} ({pendingPayments.length})
           </button>
           <button
             type="button"
@@ -262,7 +269,7 @@ export function LogisticsView({
               tab === 'tarifs' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Grille zones
+            {pick('Grille zones', 'Saran’ny faritra')}
           </button>
         </div>
       </div>
@@ -271,7 +278,11 @@ export function LogisticsView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <PeriodFilter value={period} onChange={setPeriod} />
           <span className="text-xs text-slate-500">
-            {scopedOrders.length} commande{scopedOrders.length > 1 ? 's' : ''} sur la période
+            {scopedOrders.length}{' '}
+            {pick(
+              `commande${scopedOrders.length > 1 ? 's' : ''} sur la période`,
+              'baiko amin’io fotoana io',
+            )}
           </span>
         </div>
       )}
@@ -280,11 +291,23 @@ export function LogisticsView({
         <div className="space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
-              <p className="text-sm text-slate-600 tabular-nums">
-                Total espèces / restes à reverser par les livreurs :{' '}
-                <strong className="font-mono text-amber-700">
-                  {formatAr(totalCashWithCouriers)}
-                </strong>
+              <p className="inline-flex items-center gap-1.5 text-sm text-slate-600 tabular-nums">
+                <span>
+                  {pick(
+                    'Total espèces / restes à reverser par les livreurs :',
+                    'Fitambaran’ny vola mbola haverin’ny mpanatitra :',
+                  )}{' '}
+                  <strong className="font-mono text-amber-700">
+                    {formatAr(totalCashWithCouriers)}
+                  </strong>
+                </span>
+                <KpiInfoTip
+                  title={pick('Cash à reverser par les livreurs', 'Vola haverin’ny mpanatitra')}
+                  formula={pick(
+                    'Σ (Total commande − Montant encaissé en caisse) pour les commandes assignées à un livreur non encore soldées sur la période',
+                    'Σ (Fitambaran’ny baiko − Vola efa tafiditra) amin’ireo baiko natolotra ny mpanatitra mbola tsy naverina',
+                  )}
+                />
               </p>
               <button
                 type="button"
@@ -295,7 +318,7 @@ export function LogisticsView({
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                Cash à reverser uniquement
+                {pick('Cash à reverser uniquement', 'Vola mbola haverina ihany')}
                 <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                   {couriersWithCodCount}
                 </span>
@@ -307,7 +330,7 @@ export function LogisticsView({
               className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] self-start sm:self-auto"
             >
               <Plus className="w-3.5 h-3.5" />
-              Ajouter un livreur
+              {pick('Ajouter un livreur', 'Hanampy mpanatitra')}
             </button>
           </div>
 
@@ -320,7 +343,7 @@ export function LogisticsView({
                 <div className="flex items-start justify-between gap-3">
                   <div>
                     <p className="text-xs text-slate-500">
-                      {DELIVERY_MODE_LABELS[courier.type]} ·{' '}
+                      {getDeliveryModeLabel(courier.type, lang)} ·{' '}
                       <span className="font-mono">{courier.phone}</span>
                     </p>
                     <h3 className="mt-0.5 text-base font-semibold text-slate-900">
@@ -334,16 +357,16 @@ export function LogisticsView({
                       onClick={() => openEditCourier(courier)}
                       className="text-slate-600 hover:text-[#0F4C3A] font-medium"
                     >
-                      Modifier
+                      {t('action_edit')}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         onDeleteCourier(courier.id);
-                        onNotify('Livreur supprimé.');
+                        onNotify(pick('Livreur supprimé.', 'Voafafa ny mpanatitra.'));
                       }}
                       className="text-slate-400 hover:text-rose-600"
-                      aria-label="Supprimer"
+                      aria-label={t('action_delete')}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -352,19 +375,34 @@ export function LogisticsView({
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
                   <div>
-                    <span className="text-slate-500">En cours / Livrées</span>
+                    <span className="text-slate-500">
+                      {pick('En cours / Livrées', 'An-dalana / Voaray')}
+                    </span>
                     <p className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                       {active} / {delivered}
                     </p>
                   </div>
                   <div>
-                    <span className="text-slate-500">Frais générés</span>
+                    <span className="text-slate-500">
+                      {pick('Frais générés', 'Saran’ny faterina')}
+                    </span>
                     <p className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
                       {formatAr(feesEarned)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-slate-500">Cash à reverser</span>
+                    <div className="flex items-center gap-1">
+                      <span className="text-slate-500">
+                        {pick('Cash à reverser', 'Vola haverina')}
+                      </span>
+                      <KpiInfoTip
+                        title={pick('Cash à reverser par ce livreur', 'Vola haverin’ity mpanatitra ity')}
+                        formula={pick(
+                          'Σ Restes à payer sur les commandes non annulées et non reversées assignées à ce livreur',
+                          'Σ Sisa aloa amin’ny baiko tsy nofoanana mbola tsy naverina voatondro ho an’ity mpanatitra ity',
+                        )}
+                      />
+                    </div>
                     <p
                       className={`font-mono font-semibold tabular-nums mt-0.5 ${
                         codAmount > 0 ? 'text-amber-700' : 'text-emerald-700'
@@ -378,7 +416,7 @@ export function LogisticsView({
                 {codOrders.length > 0 && (
                   <div className="pt-3 border-t border-slate-100 space-y-2">
                     <p className="text-[11px] font-medium text-slate-500">
-                      Commandes en attente de reversement
+                      {pick('Commandes en attente de reversement', 'Baiko miandry famerenam-bola')}
                     </p>
                     {codOrders.map((o) => (
                       <div
@@ -397,12 +435,17 @@ export function LogisticsView({
                           type="button"
                           onClick={() => {
                             onSettleCourierOrder(o.id);
-                            onNotify(`Reversement ${o.reference} encaissé en caisse.`);
+                            onNotify(
+                              pick(
+                                `Reversement ${o.reference} encaissé en caisse.`,
+                                `Voaangona ao anaty kazy ny volan’ny ${o.reference}.`,
+                              ),
+                            );
                           }}
                           className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0F4C3A] text-white rounded-md hover:bg-[#0B3A2C] whitespace-nowrap shrink-0"
                         >
                           <Check className="w-3 h-3" />
-                          Reverser
+                          {pick('Reverser', 'Avereno')}
                         </button>
                       </div>
                     ))}
@@ -412,7 +455,10 @@ export function LogisticsView({
             ))}
             {displayedCourierStats.length === 0 && (
               <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-                Aucun livreur n’a de cash à reverser sur la période sélectionnée.
+                {pick(
+                  'Aucun livreur n’a de cash à reverser sur la période sélectionnée.',
+                  'Tsy misy mpanatitra manana vola haverina amin’io fotoana io.',
+                )}
               </div>
             )}
           </div>
@@ -425,16 +471,25 @@ export function LogisticsView({
             {(['mvola', 'orange_money', 'airtel_money', 'cash_livraison'] as PaymentMethod[]).map(
               (method) => {
                 const s = paymentSummary[method];
+                const label = getPaymentMethodLabel(method, lang);
                 return (
                   <div key={method} className="bg-white p-3.5 sm:p-5">
-                    <p className="text-[11px] sm:text-xs text-slate-500 truncate">
-                      {PAYMENT_METHOD_LABELS[method]}
-                    </p>
+                    <div className="flex items-center justify-between gap-1">
+                      <p className="text-[11px] sm:text-xs text-slate-500 truncate">{label}</p>
+                      <KpiInfoTip
+                        title={label}
+                        formula={pick(
+                          `Encaissé = Σ montants payés par ${label} sur les ventes de la période ; Reste = Σ soldes encore dus`,
+                          `Voaangona = Σ vola voaloa tamin’ny ${label} ; Sisa = Σ trosa mbola tsy voaloa`,
+                        )}
+                      />
+                    </div>
                     <p className="mt-1 sm:mt-2 text-base sm:text-xl font-bold font-mono text-slate-900 tabular-nums">
                       {formatAr(s.verified)}
                     </p>
                     <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
-                      Reste : <span className="font-mono text-amber-700">{formatAr(s.pending)}</span>
+                      {pick('Reste :', 'Sisa :')}{' '}
+                      <span className="font-mono text-amber-700">{formatAr(s.pending)}</span>
                     </p>
                   </div>
                 );
@@ -445,7 +500,7 @@ export function LogisticsView({
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
-                Paiements à solder ({displayedPendingPayments.length})
+                {pick('Paiements à solder', 'Fandoavana mbola ho raisina')} ({displayedPendingPayments.length})
               </h2>
               <button
                 type="button"
@@ -456,7 +511,7 @@ export function LogisticsView({
                     : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                 }`}
               >
-                Cash à reverser uniquement
+                {pick('Cash à reverser uniquement', 'Vola mbola haverina ihany')}
                 <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
                   {codPendingPaymentsCount}
                 </span>
@@ -466,61 +521,70 @@ export function LogisticsView({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-100 text-xs font-medium text-slate-500">
-                    <th className="py-3 px-6">Référence</th>
-                    <th className="py-3 px-4">Client</th>
-                    <th className="py-3 px-4">Mode</th>
-                    <th className="py-3 px-4">Statut</th>
-                    <th className="py-3 px-4 text-right">Reste</th>
-                    <th className="py-3 px-6 text-right">Action</th>
+                    <th className="py-3 px-6">{pick('Référence', 'Laharana')}</th>
+                    <th className="py-3 px-4">{pick('Client', 'Mpanjifa')}</th>
+                    <th className="py-3 px-4">{pick('Mode', 'Fomba')}</th>
+                    <th className="py-3 px-4">{pick('Statut', 'Toetra')}</th>
+                    <th className="py-3 px-4 text-right">{pick('Reste', 'Sisa')}</th>
+                    <th className="py-3 px-6 text-right">{pick('Action', 'Hetsika')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {displayedPendingPayments.map((o) => (
-                    <tr key={o.id} className="hover:bg-slate-50">
-                      <td className="py-3.5 px-6 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
-                        {o.reference}
-                      </td>
-                      <td className="py-3.5 px-4">
-                        <button
-                          type="button"
-                          onClick={() => onSelectOrder(o)}
-                          className="font-medium text-slate-900 hover:text-[#0F4C3A]"
-                        >
-                          {o.customerName}
-                        </button>
-                      </td>
-                      <td className="py-3.5 px-4 text-xs text-slate-700">
-                        {PAYMENT_METHOD_LABELS[o.paymentMethod]}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs font-medium">
-                        <span className={PAYMENT_STATUS_LABELS[o.paymentStatus].colorClass}>
-                          {PAYMENT_STATUS_LABELS[o.paymentStatus].label}
-                        </span>
-                      </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
-                        {formatAr(getOrderRemaining(o))}
-                      </td>
-                      <td className="py-3.5 px-6 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onSettleCourierOrder(o.id);
-                            onNotify(`Paiement soldé pour ${o.reference}.`);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          Solder
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {displayedPendingPayments.map((o) => {
+                    const pMeta = getPaymentStatusMeta(o.paymentStatus, lang);
+                    return (
+                      <tr key={o.id} className="hover:bg-slate-50">
+                        <td className="py-3.5 px-6 font-mono text-xs text-slate-700 whitespace-nowrap tabular-nums">
+                          {o.reference}
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <button
+                            type="button"
+                            onClick={() => onSelectOrder(o)}
+                            className="font-medium text-slate-900 hover:text-[#0F4C3A]"
+                          >
+                            {o.customerName}
+                          </button>
+                        </td>
+                        <td className="py-3.5 px-4 text-xs text-slate-700">
+                          {getPaymentMethodLabel(o.paymentMethod, lang)}
+                        </td>
+                        <td className="py-3.5 px-4 text-xs font-medium">
+                          <span className={pMeta.colorClass}>{pMeta.label}</span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
+                          {formatAr(getOrderRemaining(o))}
+                        </td>
+                        <td className="py-3.5 px-6 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onSettleCourierOrder(o.id);
+                              onNotify(
+                                pick(
+                                  `Paiement soldé pour ${o.reference}.`,
+                                  `Voaloa manontolo ny baiko ${o.reference}.`,
+                                ),
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            {pick('Solder', 'Aloavy daholo')}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                   {displayedPendingPayments.length === 0 && (
                     <tr>
                       <td colSpan={6} className="py-10 text-center text-sm text-slate-500">
                         {cashToReturnOnly
-                          ? 'Aucun cash livreur à reverser sur cette période.'
-                          : 'Tous les paiements actifs sont soldés.'}
+                          ? pick(
+                              'Aucun cash livreur à reverser sur cette période.',
+                              'Tsy misy volan’ny mpanatitra haverina amin’io fotoana io.',
+                            )
+                          : pick('Tous les paiements actifs sont soldés.', 'Voaloa avokoa ny fandoavana rehetra.')}
                       </td>
                     </tr>
                   )}
@@ -537,11 +601,11 @@ export function LogisticsView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 bg-slate-50/60">
-                  <th className="py-3 px-6">Commande</th>
-                  <th className="py-3 px-4">Destination</th>
-                  <th className="py-3 px-4">Mode & livreur</th>
-                  <th className="py-3 px-4 text-right">À encaisser</th>
-                  <th className="py-3 px-6 text-right">Action</th>
+                  <th className="py-3 px-6">{pick('Commande', 'Baiko')}</th>
+                  <th className="py-3 px-4">{pick('Destination', 'Toerana')}</th>
+                  <th className="py-3 px-4">{pick('Mode & livreur', 'Fomba & mpanatitra')}</th>
+                  <th className="py-3 px-4 text-right">{pick('À encaisser', 'Horaisina')}</th>
+                  <th className="py-3 px-6 text-right">{pick('Action', 'Hetsika')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -557,15 +621,21 @@ export function LogisticsView({
                         <p className="font-medium">
                           {o.district}, {o.city}
                         </p>
-                        <p className="text-slate-500">{o.addressNote || 'Sans repère particulier'}</p>
+                        <p className="text-slate-500">
+                          {o.addressNote || pick('Sans repère particulier', 'Tsy misy famantarana manokana')}
+                        </p>
                       </td>
                       <td className="py-3.5 px-4 text-xs text-slate-700 whitespace-nowrap">
-                        <p>{DELIVERY_MODE_LABELS[o.deliveryMode]}</p>
-                        <p className="text-slate-500">{o.courierName || 'À assigner'}</p>
+                        <p>{getDeliveryModeLabel(o.deliveryMode, lang)}</p>
+                        <p className="text-slate-500">
+                          {o.courierName || pick('À assigner', 'Mbola hotondroina')}
+                        </p>
                       </td>
                       <td className="py-3.5 px-4 text-right font-mono text-xs font-medium tabular-nums whitespace-nowrap">
                         {toCollect === 0 ? (
-                          <span className="text-emerald-700">Soldé ({formatAr(getOrderTotal(o))})</span>
+                          <span className="text-emerald-700">
+                            {pick('Soldé', 'Voaloa')} ({formatAr(getOrderTotal(o))})
+                          </span>
                         ) : (
                           <span className="text-slate-900">{formatAr(toCollect)}</span>
                         )}
@@ -578,13 +648,15 @@ export function LogisticsView({
                             onUpdateOrder({ ...o, status: nextStatus });
                             onNotify(
                               nextStatus === 'livree'
-                                ? `${o.reference} marquée livrée.`
-                                : `${o.reference} passée en livraison.`,
+                                ? pick(`${o.reference} marquée livrée.`, `${o.reference} voamarika ho voaray.`)
+                                : pick(`${o.reference} passée en livraison.`, `${o.reference} an-dalana.`),
                             );
                           }}
                           className="px-3 py-1.5 border border-slate-200 text-xs font-medium text-slate-800 rounded-lg hover:bg-slate-50"
                         >
-                          {o.status === 'en_livraison' ? 'Marquer livrée' : 'Lancer livraison'}
+                          {o.status === 'en_livraison'
+                            ? pick('Marquer livrée', 'Mariho ho voaray')
+                            : pick('Lancer livraison', 'Alefaso an-dalana')}
                         </button>
                       </td>
                     </tr>
@@ -593,7 +665,7 @@ export function LogisticsView({
                 {activeDeliveries.length === 0 && (
                   <tr>
                     <td colSpan={5} className="py-10 text-center text-sm text-slate-500">
-                      Aucune livraison en attente.
+                      {pick('Aucune livraison en attente.', 'Tsy misy faterina miandry.')}
                     </td>
                   </tr>
                 )}
@@ -608,10 +680,13 @@ export function LogisticsView({
           <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-slate-900">
-                Barème livraison Antananarivo & provinces
+                {pick('Barème livraison Antananarivo & provinces', 'Saran’ny faterina Antananarivo & faritany')}
               </h2>
               <p className="text-xs text-slate-500">
-                Personnalisez les tarifs appliqués automatiquement à vos commandes.
+                {pick(
+                  'Personnalisez les tarifs appliqués automatiquement à vos commandes.',
+                  'Ovay araka izay tianao ny sarany ampiasaina ho azy amin’ny baiko.',
+                )}
               </p>
             </div>
             <button
@@ -619,7 +694,7 @@ export function LogisticsView({
               onClick={openNewZone}
               className="px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] whitespace-nowrap shrink-0"
             >
-              + Ajouter zone
+              {pick('+ Ajouter zone', '+ Hanampy faritra')}
             </button>
           </div>
           <div className="divide-y divide-slate-100">
@@ -630,7 +705,9 @@ export function LogisticsView({
               >
                 <div>
                   <p className="font-medium text-slate-900">{z.label}</p>
-                  <p className="text-xs text-slate-500">Délai estimé : {z.delay}</p>
+                  <p className="text-xs text-slate-500">
+                    {pick('Délai estimé :', 'Fe-potoana tombanana :')} {z.delay}
+                  </p>
                 </div>
                 <div className="flex items-center gap-4">
                   <span className="font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
@@ -641,16 +718,16 @@ export function LogisticsView({
                     onClick={() => openEditZone(z)}
                     className="text-xs font-medium text-slate-600 hover:text-[#0F4C3A]"
                   >
-                    Modifier
+                    {t('action_edit')}
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       onDeleteZone(z.id);
-                      onNotify('Zone supprimée.');
+                      onNotify(pick('Zone supprimée.', 'Voafafa ny faritra.'));
                     }}
                     className="text-slate-400 hover:text-rose-600"
-                    aria-label="Supprimer"
+                    aria-label={t('action_delete')}
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -670,15 +747,24 @@ export function LogisticsView({
           >
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
-                {editingCourier ? 'Modifier livreur' : 'Nouveau livreur'}
+                {editingCourier
+                  ? pick('Modifier livreur', 'Hanova mpanatitra')
+                  : pick('Nouveau livreur', 'Mpanatitra vaovao')}
               </h2>
-              <button type="button" onClick={() => setCourierModal(false)} className="p-1.5 text-slate-500">
+              <button
+                type="button"
+                onClick={() => setCourierModal(false)}
+                className="p-1.5 text-slate-500"
+                aria-label={t('action_close')}
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Nom / Coopérative *</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Nom / Coopérative *', 'Anarana / Koperativa *')}
+                </span>
                 <input
                   required
                   type="text"
@@ -689,7 +775,9 @@ export function LogisticsView({
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Téléphone</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Téléphone', 'Finday')}
+                  </span>
                   <input
                     type="text"
                     value={cPhone}
@@ -698,7 +786,9 @@ export function LogisticsView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Tarif de base (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Tarif de base (Ar)', 'Sarany fototra (Ar)')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -709,7 +799,9 @@ export function LogisticsView({
                 </label>
               </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Type de livraison</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Type de livraison', 'Karazana faterina')}
+                </span>
                 <select
                   value={cType}
                   onChange={(e) => setCType(e.target.value as DeliveryMode)}
@@ -717,13 +809,15 @@ export function LogisticsView({
                 >
                   {(Object.keys(DELIVERY_MODE_LABELS) as DeliveryMode[]).map((dm) => (
                     <option key={dm} value={dm}>
-                      {DELIVERY_MODE_LABELS[dm]}
+                      {getDeliveryModeLabel(dm, lang)}
                     </option>
                   ))}
                 </select>
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Secteur couvert</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Secteur couvert', 'Faritra iasany')}
+                </span>
                 <input
                   type="text"
                   value={cZone}
@@ -732,7 +826,9 @@ export function LogisticsView({
                 />
               </label>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Note</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Note', 'Fanamarihana')}
+                </span>
                 <input
                   type="text"
                   value={cNote}
@@ -742,11 +838,18 @@ export function LogisticsView({
               </label>
             </div>
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex justify-end gap-2">
-              <button type="button" onClick={() => setCourierModal(false)} className="px-3 py-2 text-sm text-slate-600">
-                Annuler
+              <button
+                type="button"
+                onClick={() => setCourierModal(false)}
+                className="px-3 py-2 text-sm text-slate-600"
+              >
+                {t('action_cancel')}
               </button>
-              <button type="submit" className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg">
-                Enregistrer
+              <button
+                type="submit"
+                className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg"
+              >
+                {t('action_save')}
               </button>
             </div>
           </form>
@@ -762,15 +865,24 @@ export function LogisticsView({
           >
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
-                {editingZone ? 'Modifier zone' : 'Nouvelle zone'}
+                {editingZone
+                  ? pick('Modifier zone', 'Hanova faritra')
+                  : pick('Nouvelle zone', 'Faritra vaovao')}
               </h2>
-              <button type="button" onClick={() => setZoneModal(false)} className="p-1.5 text-slate-500">
+              <button
+                type="button"
+                onClick={() => setZoneModal(false)}
+                className="p-1.5 text-slate-500"
+                aria-label={t('action_close')}
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Intitulé de la zone *</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Intitulé de la zone *', 'Anaran’ny faritra *')}
+                </span>
                 <input
                   required
                   type="text"
@@ -781,19 +893,23 @@ export function LogisticsView({
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Groupe</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Groupe', 'Sokajy')}
+                  </span>
                   <select
                     value={zGroup}
                     onChange={(e) => setZGroup(e.target.value as 'tana' | 'peripherie' | 'province')}
                     className="w-full px-2 py-2 text-sm border border-slate-200 rounded-lg"
                   >
                     <option value="tana">Tana</option>
-                    <option value="peripherie">Périphérie</option>
-                    <option value="province">Province</option>
+                    <option value="peripherie">{pick('Périphérie', 'Manodidina')}</option>
+                    <option value="province">{pick('Province', 'Faritany')}</option>
                   </select>
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Tarif (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Tarif (Ar)', 'Sarany (Ar)')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -803,7 +919,9 @@ export function LogisticsView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Délai</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Délai', 'Faharetany')}
+                  </span>
                   <input
                     type="text"
                     value={zDelay}
@@ -814,11 +932,18 @@ export function LogisticsView({
               </div>
             </div>
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex justify-end gap-2">
-              <button type="button" onClick={() => setZoneModal(false)} className="px-3 py-2 text-sm text-slate-600">
-                Annuler
+              <button
+                type="button"
+                onClick={() => setZoneModal(false)}
+                className="px-3 py-2 text-sm text-slate-600"
+              >
+                {t('action_cancel')}
               </button>
-              <button type="submit" className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg">
-                Enregistrer
+              <button
+                type="submit"
+                className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg"
+              >
+                {t('action_save')}
               </button>
             </div>
           </form>

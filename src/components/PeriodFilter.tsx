@@ -1,6 +1,7 @@
 import { Calendar } from 'lucide-react';
 import type { PeriodFilterValue, PeriodPreset } from '../types/biznaka';
-import { PERIOD_PRESET_LABELS } from '../lib/period';
+import { PERIOD_PRESET_LABELS, PERIOD_PRESET_LABELS_MG } from '../lib/period';
+import { useI18n } from '../lib/i18n';
 
 interface PeriodFilterProps {
   value: PeriodFilterValue;
@@ -22,12 +23,15 @@ const PRESETS: PeriodPreset[] = [
 ];
 
 export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterProps) {
+  const { lang, pick } = useI18n();
+  const labels = lang === 'mg' ? PERIOD_PRESET_LABELS_MG : PERIOD_PRESET_LABELS;
+
   return (
     <div className={`flex flex-wrap items-center gap-2 max-w-full ${className}`}>
       <div className="relative inline-flex items-center max-w-full">
         <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 pointer-events-none" />
         <select
-          aria-label="Filtrer par période"
+          aria-label={pick('Filtrer par période', 'Sivana araka ny fe-potoana')}
           value={value.preset}
           onChange={(e) => {
             const preset = e.target.value as PeriodPreset;
@@ -48,7 +52,7 @@ export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterPr
         >
           {PRESETS.map((p) => (
             <option key={p} value={p}>
-              {PERIOD_PRESET_LABELS[p]}
+              {labels[p]}
             </option>
           ))}
         </select>
@@ -58,7 +62,7 @@ export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterPr
         <div className="flex flex-wrap items-center gap-1.5 text-xs max-w-full">
           <input
             type="date"
-            aria-label="Date de début"
+            aria-label={pick('Date de début', 'Daty fanombohana')}
             value={value.from}
             onChange={(e) => onChange({ ...value, from: e.target.value })}
             className="px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg max-w-full"
@@ -66,7 +70,7 @@ export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterPr
           <span className="text-slate-400">→</span>
           <input
             type="date"
-            aria-label="Date de fin"
+            aria-label={pick('Date de fin', 'Daty famaranana')}
             value={value.to}
             onChange={(e) => onChange({ ...value, to: e.target.value })}
             className="px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg max-w-full"

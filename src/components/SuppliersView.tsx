@@ -15,17 +15,19 @@ import type {
   Supplier,
 } from '../types/biznaka';
 import {
-  ORIGIN_LABELS,
   PURCHASE_STATUS_META,
   formatAr,
   formatForeign,
+  getOriginLabel,
   getPurchaseLandedTotalAr,
   getPurchaseMerchandiseAr,
+  getPurchaseStatusMeta,
   getPurchaseUnitLandedCostAr,
 } from '../lib/format';
 import { DEFAULT_PERIOD, matchesPeriod } from '../lib/period';
 import { PeriodFilter } from './PeriodFilter';
 import { useI18n } from '../lib/i18n';
+import { KpiInfoTip } from './KpiInfoTip';
 
 interface SuppliersViewProps {
   state: BiznakaState;
@@ -52,7 +54,7 @@ export function SuppliersView({
   onDeletePurchase,
   onNotify,
 }: SuppliersViewProps) {
-  const { t } = useI18n();
+  const { t, lang, pick } = useI18n();
   const [tab, setTab] = useState<'achats' | 'fournisseurs'>(initialTab);
   const [search, setSearch] = useState('');
   const [originFilter, setOriginFilter] = useState<'tous' | 'madagascar' | 'chine' | 'autre_import'>('tous');
@@ -210,7 +212,7 @@ export function SuppliersView({
         leadTimeDays: Number(sLeadTime) || 0,
         note: sNote.trim(),
       });
-      onNotify('Fournisseur mis à jour.');
+      onNotify(pick('Fournisseur mis à jour.', 'Voaova ny mpamatsy.'));
     } else {
       onAddSupplier({
         id: `s-${Date.now()}`,
@@ -226,7 +228,7 @@ export function SuppliersView({
         note: sNote.trim(),
         createdAt: new Date().toISOString(),
       });
-      onNotify('Fournisseur ajouté.');
+      onNotify(pick('Fournisseur ajouté.', 'Tafiditra ny mpamatsy.'));
     }
     setSupplierModal(false);
   };
@@ -252,7 +254,11 @@ export function SuppliersView({
       );
       setPoShipping(first.origin === 'madagascar' ? 15000 : 250000);
       setPoCustoms(first.origin === 'madagascar' ? 0 : 90000);
-      setPoCargo(first.origin === 'madagascar' ? 'Retrait atelier / livraison locale' : 'MadaCargo Aérien');
+      setPoCargo(
+        first.origin === 'madagascar'
+          ? pick('Retrait atelier / livraison locale', 'Alaina aty an-toerana')
+          : 'MadaCargo Aérien',
+      );
     }
     setPoStatus('commande');
     setPoOrderDate(new Date().toISOString().slice(0, 10));
@@ -328,7 +334,12 @@ export function SuppliersView({
       });
       setPoModal(false);
       setEditingPo(null);
-      onNotify(`Approvisionnement ${editingPo.reference} modifié.`);
+      onNotify(
+        pick(
+          `Approvisionnement ${editingPo.reference} modifié.`,
+          `Voaova ny fividianana entana ${editingPo.reference}.`,
+        ),
+      );
       return;
     }
 
@@ -361,7 +372,7 @@ export function SuppliersView({
     setPoTracking('');
     setPoNote('');
     setPoPaid(0);
-    onNotify(`Approvisionnement ${ref} créé.`);
+    onNotify(pick(`Approvisionnement ${ref} créé.`, `Voasoratra ny fividianana entana ${ref}.`));
   };
 
   return (
@@ -372,7 +383,10 @@ export function SuppliersView({
             {t('nav_suppliers')}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Gérez vos fournisseurs locaux (Madagascar) et vos imports Chine, les frais de transport/douane et le coût de revient unitaire réel en Ariary.
+            {pick(
+              'Gérez vos fournisseurs locaux (Madagascar) et vos imports Chine, les frais de transport/douane et le coût de revient unitaire réel en Ariary.',
+              'Mitantana ny mpamatsy eto Madagasikara sy avy any Sina, ny saran-dalana/fadintseranana ary ny mason-karena tena izy amin’ny Ariary (Ar).',
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -381,59 +395,110 @@ export function SuppliersView({
             onClick={openNewSupplier}
             className="px-3.5 py-2 border border-slate-200 bg-white text-slate-800 text-xs font-medium rounded-lg hover:bg-slate-50 whitespace-nowrap"
           >
-            + Fournisseur
+            {pick('+ Fournisseur', '+ Mpamatsy')}
           </button>
           <button
             type="button"
             onClick={handleOpenPoModal}
             className="px-4 py-2 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] whitespace-nowrap"
           >
-            + Nouvel arrivage
+            {pick('+ Nouvel arrivage', '+ Entana ho tonga')}
           </button>
         </div>
       </div>
 
-      {/* KPI Strip */}
+      {/* KPI Strip with InfoTooltips */}
       <div className="border border-slate-200 rounded-xl grid grid-cols-2 sm:grid-cols-3 gap-px bg-[var(--border-color)] overflow-hidden">
-        <button
-          type="button"
+        <div
+          role="button"
+          tabIndex={0}
           onClick={() => {
             setTab('achats');
             setStatusFilter('en_transit');
           }}
-          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setTab('achats');
+              setStatusFilter('en_transit');
+            }
+          }}
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C3A]"
         >
-          <p className="text-[11px] sm:text-xs text-slate-500">Lots en cours / transit</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] sm:text-xs text-slate-500">
+              {pick('Lots en cours / transit', 'Entana an-dalana / miditra')}
+            </p>
+            <KpiInfoTip
+              title={pick('Lots en cours / transit', 'Entana an-dalana / miditra')}
+              formula={pick(
+                'Nombre d’achats dont le statut est « Commandé », « En transit » ou « Dédouanement » ; montant = Σ (Marchandises × Taux + Fret + Douane + Autres)',
+                'Isan’ny fividianana misy toetra « Voafandrika », « An-dalana » na « Fadintseranana » ; sandany = Σ (Entana × Taha + Fitaterana + Fadintseranana + Hafa)',
+              )}
+            />
+          </div>
           <p className="mt-1 sm:mt-1.5 text-base sm:text-2xl font-bold font-mono text-slate-900 tabular-nums">
             {stats.inTransitCount}
           </p>
           <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs font-mono text-slate-500 truncate tabular-nums">
-            Rendu : {formatAr(stats.totalInTransitAr)}
+            {pick('Rendu', 'Tonga an-toerana')} : {formatAr(stats.totalInTransitAr)}
           </p>
-        </button>
-        <button
-          type="button"
+        </div>
+
+        <div
+          role="button"
+          tabIndex={0}
           onClick={() => {
             setTab('fournisseurs');
             setOriginFilter('tous');
           }}
-          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              setTab('fournisseurs');
+              setOriginFilter('tous');
+            }
+          }}
+          className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0F4C3A]"
         >
-          <p className="text-[11px] sm:text-xs text-slate-500">Fournisseurs (MG / Chine)</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] sm:text-xs text-slate-500">
+              {pick('Fournisseurs (MG / Chine)', 'Mpamatsy (MG / Sina)')}
+            </p>
+            <KpiInfoTip
+              title={pick('Répertoire fournisseurs', 'Lisitry ny mpamatsy')}
+              formula={pick(
+                'Nombre de fournisseurs locaux (Madagascar) / Nombre de fournisseurs basés en Chine + taux CNY configuré',
+                'Isan’ny mpamatsy eto Madagasikara / Isan’ny mpamatsy any Sina + tahan’ny CNY ampiasaina',
+              )}
+            />
+          </div>
           <p className="mt-1 sm:mt-1.5 text-base sm:text-2xl font-bold font-mono text-[#0F4C3A] tabular-nums">
             {stats.localSuppliers} / {stats.chinaSuppliers}
           </p>
           <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
             1 ¥ = {state.settings.defaultCnyRate} Ar
           </p>
-        </button>
+        </div>
+
         <div className="col-span-2 sm:col-span-1 bg-white p-3.5 sm:p-5">
-          <p className="text-[11px] sm:text-xs text-slate-500">Solde achats à payer</p>
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[11px] sm:text-xs text-slate-500">
+              {pick('Solde achats à payer', 'Sisa mbola aloa amin’ny mpamatsy')}
+            </p>
+            <KpiInfoTip
+              title={pick('Solde achats à payer', 'Trosa amin’ny mpamatsy')}
+              formula={pick(
+                'Σ [(Marchandises + Fret + Douane + Autres frais) − Acomptes payés] sur les commandes non annulées de la période',
+                'Σ [(Entana + Fitaterana + Fadintseranana + Hafa) − Ampaham-bola efa voaloa] amin’ny fividianana tsy nofoanana',
+              )}
+            />
+          </div>
           <p className="mt-1 sm:mt-1.5 text-base sm:text-2xl font-bold font-mono text-amber-700 tabular-nums">
             {formatAr(stats.unpaidSuppliers)}
           </p>
           <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500">
-            Fournisseurs, cargo & douane
+            {pick('Fournisseurs, cargo & douane', 'Mpamatsy, kargo & fadintseranana')}
           </p>
         </div>
       </div>
@@ -448,7 +513,7 @@ export function SuppliersView({
               tab === 'achats' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Arrivages & commandes ({state.purchases.length})
+            {pick('Arrivages & commandes', 'Entana miditra & baiko')} ({state.purchases.length})
           </button>
           <button
             type="button"
@@ -457,7 +522,7 @@ export function SuppliersView({
               tab === 'fournisseurs' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'
             }`}
           >
-            Répertoire fournisseurs ({state.suppliers.length})
+            {pick('Répertoire fournisseurs', 'Lisitry ny mpamatsy')} ({state.suppliers.length})
           </button>
         </div>
 
@@ -468,7 +533,7 @@ export function SuppliersView({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Réf., fournisseur, cargo..."
+              placeholder={pick('Réf., fournisseur, cargo...', 'Laharana, mpamatsy, kargo...')}
               className="pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg w-52 focus:outline-none focus:border-[#0F4C3A]"
             />
           </div>
@@ -479,10 +544,10 @@ export function SuppliersView({
             }
             className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
           >
-            <option value="tous">Toutes origines</option>
-            <option value="chine">Import Chine</option>
-            <option value="madagascar">Local Madagascar</option>
-            <option value="autre_import">Autre import</option>
+            <option value="tous">{pick('Toutes origines', 'Fiaviana rehetra')}</option>
+            <option value="chine">{getOriginLabel('chine', lang)}</option>
+            <option value="madagascar">{getOriginLabel('madagascar', lang)}</option>
+            <option value="autre_import">{getOriginLabel('autre_import', lang)}</option>
           </select>
           {tab === 'achats' && (
             <>
@@ -492,10 +557,10 @@ export function SuppliersView({
                 onChange={(e) => setStatusFilter(e.target.value as PurchaseStatus | 'tous')}
                 className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
               >
-                <option value="tous">Tous statuts</option>
+                <option value="tous">{pick('Tous statuts', 'Toetra rehetra')}</option>
                 {(Object.keys(PURCHASE_STATUS_META) as PurchaseStatus[]).map((st) => (
                   <option key={st} value={st}>
-                    {PURCHASE_STATUS_META[st].label}
+                    {getPurchaseStatusMeta(st, lang).label}
                   </option>
                 ))}
               </select>
@@ -510,7 +575,7 @@ export function SuppliersView({
             const merchAr = getPurchaseMerchandiseAr(po);
             const totalLanded = getPurchaseLandedTotalAr(po);
             const remaining = Math.max(0, totalLanded - po.amountPaidAr);
-            const stMeta = PURCHASE_STATUS_META[po.status];
+            const stMeta = getPurchaseStatusMeta(po.status, lang);
             return (
               <div
                 key={po.id}
@@ -520,15 +585,16 @@ export function SuppliersView({
                   <div>
                     <p className="text-xs text-slate-500">
                       <span className="font-mono text-slate-700">{po.reference}</span> ·{' '}
-                      {ORIGIN_LABELS[po.origin]} ·{' '}
+                      {getOriginLabel(po.origin, lang)} ·{' '}
                       <span className={`font-medium ${stMeta.colorClass}`}>{stMeta.label}</span>
                     </p>
                     <h3 className="mt-0.5 text-base font-semibold text-slate-900">
                       {po.supplierName}
                     </h3>
                     <p className="text-xs text-slate-500">
-                      {po.cargoName || 'Transport local'}
-                      {po.trackingCode ? ` · Suivi ${po.trackingCode}` : ''} · Arrivée prévue :{' '}
+                      {po.cargoName || pick('Transport local', 'Fitaterana eto an-toerana')}
+                      {po.trackingCode ? ` · ${pick('Suivi', 'Fanaraha-maso')} ${po.trackingCode}` : ''} ·{' '}
+                      {pick('Arrivée prévue :', 'Fahatongavana tombanana :')}{' '}
                       <span className="font-mono">{po.etaDate || '—'}</span>
                     </p>
                   </div>
@@ -540,25 +606,35 @@ export function SuppliersView({
                           value={po.status}
                           onChange={(e) => {
                             onUpdatePurchase({ ...po, status: e.target.value as PurchaseStatus });
-                            onNotify('Statut d’arrivage mis à jour.');
+                            onNotify(
+                              pick(
+                                'Statut d’arrivage mis à jour.',
+                                'Voaova ny toetry ny entana miditra.',
+                              ),
+                            );
                           }}
                           className="px-2.5 py-1.5 text-xs border border-slate-200 rounded-lg"
                         >
-                          <option value="brouillon">Brouillon</option>
-                          <option value="commande">Commandé</option>
-                          <option value="en_transit">En transit</option>
-                          <option value="dedouanement">Dédouanement</option>
+                          <option value="brouillon">{getPurchaseStatusMeta('brouillon', lang).label}</option>
+                          <option value="commande">{getPurchaseStatusMeta('commande', lang).label}</option>
+                          <option value="en_transit">{getPurchaseStatusMeta('en_transit', lang).label}</option>
+                          <option value="dedouanement">{getPurchaseStatusMeta('dedouanement', lang).label}</option>
                         </select>
                         <button
                           type="button"
                           onClick={() => {
                             onReceivePurchase(po.id);
-                            onNotify(`Lot ${po.reference} réceptionné : stock et coût de revient mis à jour !`);
+                            onNotify(
+                              pick(
+                                `Lot ${po.reference} réceptionné : stock et coût de revient mis à jour !`,
+                                `Voaray ny andiany ${po.reference} : navaozina ny tahiry sy ny mason-karena !`,
+                              ),
+                            );
                           }}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C]"
                         >
                           <Check className="w-3.5 h-3.5" />
-                          Réceptionner en stock
+                          {pick('Réceptionner en stock', 'Ampidiro ao amin’ny tahiry')}
                         </button>
                       </>
                     )}
@@ -566,19 +642,19 @@ export function SuppliersView({
                       type="button"
                       onClick={() => openEditPo(po)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-slate-200 text-xs font-medium text-slate-700 rounded-lg hover:bg-slate-50"
-                      aria-label="Modifier l’arrivage"
+                      aria-label={t('action_edit')}
                     >
                       <Pencil className="w-3.5 h-3.5" />
-                      Modifier
+                      {t('action_edit')}
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         onDeletePurchase(po.id);
-                        onNotify('Arrivage supprimé.');
+                        onNotify(pick('Arrivage supprimé.', 'Voafafa ny fividianana entana.'));
                       }}
                       className="p-1.5 text-slate-400 hover:text-rose-600"
-                      aria-label="Supprimer"
+                      aria-label={t('action_delete')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -595,7 +671,8 @@ export function SuppliersView({
                           {item.qty} × {item.name}
                         </span>
                         <span className="font-mono text-slate-600 tabular-nums">
-                          Achat {formatForeign(item.unitCostForeign, po.currency)}/u → Revient réel{' '}
+                          {pick('Achat', 'Vidiny')} {formatForeign(item.unitCostForeign, po.currency)}/u →{' '}
+                          {pick('Revient réel', 'Mason-karena tena izy')}{' '}
                           <strong className="text-slate-900">{formatAr(unitLanded)}/u</strong>
                         </span>
                       </div>
@@ -605,31 +682,35 @@ export function SuppliersView({
 
                 <div className="border-t border-slate-100 pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div>
-                    <span className="text-slate-500">Marchandise</span>
+                    <span className="text-slate-500">{pick('Marchandise', 'Vidin’ny entana')}</span>
                     <p className="font-mono font-medium text-slate-900 tabular-nums">
                       {formatAr(merchAr)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-slate-500">Fret + douane + autres</span>
+                    <span className="text-slate-500">
+                      {pick('Fret + douane + autres', 'Fitaterana + fadintseranana')}
+                    </span>
                     <p className="font-mono font-medium text-slate-900 tabular-nums">
                       {formatAr(po.shippingFeeAr + po.customsFeeAr + po.otherFeeAr)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-slate-500">Coût total rendu</span>
+                    <span className="text-slate-500">
+                      {pick('Coût total rendu', 'Total tonga an-toerana')}
+                    </span>
                     <p className="font-mono font-bold text-[#0F4C3A] tabular-nums">
                       {formatAr(totalLanded)}
                     </p>
                   </div>
                   <div>
-                    <span className="text-slate-500">Reste dû</span>
+                    <span className="text-slate-500">{pick('Reste dû', 'Sisa mbola aloa')}</span>
                     <p
                       className={`font-mono font-semibold tabular-nums ${
                         remaining > 0 ? 'text-amber-700' : 'text-emerald-700'
                       }`}
                     >
-                      {remaining > 0 ? formatAr(remaining) : 'Soldé'}
+                      {remaining > 0 ? formatAr(remaining) : pick('Soldé', 'Voaloa daholo')}
                     </p>
                   </div>
                 </div>
@@ -638,7 +719,7 @@ export function SuppliersView({
           })}
           {filteredPurchases.length === 0 && (
             <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-              Aucun arrivage correspondant.
+              {pick('Aucun arrivage correspondant.', 'Tsy misy entana miditra hita.')}
             </div>
           )}
         </div>
@@ -648,11 +729,11 @@ export function SuppliersView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 text-xs font-medium text-slate-500 bg-slate-50/60">
-                  <th className="py-3 px-5">Fournisseur</th>
-                  <th className="py-3 px-4">Origine</th>
-                  <th className="py-3 px-4">Contact</th>
-                  <th className="py-3 px-4">Devise & délai</th>
-                  <th className="py-3 px-5 text-right">Actions</th>
+                  <th className="py-3 px-5">{pick('Fournisseur', 'Mpamatsy')}</th>
+                  <th className="py-3 px-4">{pick('Origine', 'Fiaviana')}</th>
+                  <th className="py-3 px-4">{pick('Contact', 'Fifandraisana')}</th>
+                  <th className="py-3 px-4">{pick('Devise & délai', 'Vola & fe-potoana')}</th>
+                  <th className="py-3 px-5 text-right">{pick('Actions', 'Hetsika')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -665,14 +746,14 @@ export function SuppliersView({
                       </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-700">
-                      {ORIGIN_LABELS[s.origin]}
+                      {getOriginLabel(s.origin, lang)}
                     </td>
                     <td className="py-3.5 px-4 text-xs">
                       <p className="text-slate-800">{s.contactName || '—'}</p>
                       <p className="font-mono text-slate-500">{s.channelHandle || s.phone}</p>
                     </td>
                     <td className="py-3.5 px-4 text-xs font-mono text-slate-700 tabular-nums">
-                      {s.currency} · ~{s.leadTimeDays} j
+                      {s.currency} · ~{s.leadTimeDays} {pick('j', 'andro')}
                     </td>
                     <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-3 text-xs">
                       <button
@@ -680,21 +761,28 @@ export function SuppliersView({
                         onClick={() => openEditSupplier(s)}
                         className="font-medium text-slate-700 hover:text-[#0F4C3A]"
                       >
-                        Modifier
+                        {t('action_edit')}
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           onDeleteSupplier(s.id);
-                          onNotify('Fournisseur supprimé.');
+                          onNotify(pick('Fournisseur supprimé.', 'Voafafa ny mpamatsy.'));
                         }}
                         className="text-slate-400 hover:text-rose-600"
                       >
-                        Supprimer
+                        {t('action_delete')}
                       </button>
                     </td>
                   </tr>
                 ))}
+                {filteredSuppliers.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-sm text-slate-500">
+                      {pick('Aucun fournisseur trouvé.', 'Tsy misy mpamatsy hita.')}
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -710,19 +798,24 @@ export function SuppliersView({
           >
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
-                {editingSupplier ? 'Modifier fournisseur' : 'Nouveau fournisseur'}
+                {editingSupplier
+                  ? pick('Modifier fournisseur', 'Hanova mpamatsy')
+                  : pick('Nouveau fournisseur', 'Mpamatsy vaovao')}
               </h2>
               <button
                 type="button"
                 onClick={() => setSupplierModal(false)}
                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label={t('action_close')}
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Nom / Usine *</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Nom / Usine *', 'Anarana / Orinasa *')}
+                </span>
                 <input
                   required
                   type="text"
@@ -733,7 +826,9 @@ export function SuppliersView({
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Origine</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Origine', 'Fiaviana')}
+                  </span>
                   <select
                     value={sOrigin}
                     onChange={(e) => {
@@ -749,13 +844,15 @@ export function SuppliersView({
                     }}
                     className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg"
                   >
-                    <option value="chine">Import Chine</option>
-                    <option value="madagascar">Local Madagascar</option>
-                    <option value="autre_import">Autre import</option>
+                    <option value="chine">{getOriginLabel('chine', lang)}</option>
+                    <option value="madagascar">{getOriginLabel('madagascar', lang)}</option>
+                    <option value="autre_import">{getOriginLabel('autre_import', lang)}</option>
                   </select>
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Devise</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Devise', 'Vola ampiasaina')}
+                  </span>
                   <select
                     value={sCurrency}
                     onChange={(e) => setSCurrency(e.target.value as 'MGA' | 'CNY' | 'USD')}
@@ -767,7 +864,9 @@ export function SuppliersView({
                   </select>
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Délai (jours)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Délai (jours)', 'Fe-potoana (andro)')}
+                  </span>
                   <input
                     type="number"
                     min={1}
@@ -779,7 +878,9 @@ export function SuppliersView({
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Ville</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Ville', 'Tanàna')}
+                  </span>
                   <input
                     type="text"
                     value={sCity}
@@ -789,7 +890,9 @@ export function SuppliersView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Pays</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Pays', 'Firenena')}
+                  </span>
                   <input
                     type="text"
                     value={sCountry}
@@ -798,7 +901,9 @@ export function SuppliersView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Nom du contact</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Nom du contact', 'Anaran’ny mpandray andraikitra')}
+                  </span>
                   <input
                     type="text"
                     value={sContact}
@@ -812,13 +917,15 @@ export function SuppliersView({
                     type="text"
                     value={sHandle}
                     onChange={(e) => setSHandle(e.target.value)}
-                    placeholder="WeChat ID ou +86..."
+                    placeholder="WeChat ID / +86..."
                     className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
                   />
                 </label>
               </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Note / Transitaire habituel</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Note / Transitaire habituel', 'Fanamarihana / Mpandefa mahazatra')}
+                </span>
                 <input
                   type="text"
                   value={sNote}
@@ -833,13 +940,13 @@ export function SuppliersView({
                 onClick={() => setSupplierModal(false)}
                 className="px-3 py-2 text-sm text-slate-600"
               >
-                Annuler
+                {t('action_cancel')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C]"
               >
-                Enregistrer
+                {t('action_save')}
               </button>
             </div>
           </form>
@@ -856,8 +963,8 @@ export function SuppliersView({
             <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
               <h2 className="text-base font-semibold text-slate-900 truncate">
                 {editingPo
-                  ? `Modifier arrivage ${editingPo.reference}`
-                  : 'Nouvel arrivage / commande fournisseur'}
+                  ? `${pick('Modifier arrivage', 'Hanova entana miditra')} ${editingPo.reference}`
+                  : pick('Nouvel arrivage / commande fournisseur', 'Entana vaovao avy amin’ny mpamatsy')}
               </h2>
               <button
                 type="button"
@@ -866,6 +973,7 @@ export function SuppliersView({
                   setEditingPo(null);
                 }}
                 className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0"
+                aria-label={t('action_close')}
               >
                 <X className="w-4 h-4" />
               </button>
@@ -873,7 +981,9 @@ export function SuppliersView({
             <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Date commande</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Date commande', 'Datin’ny baiko')}
+                  </span>
                   <input
                     type="date"
                     value={poOrderDate}
@@ -882,7 +992,9 @@ export function SuppliersView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Statut</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Statut', 'Toetra')}
+                  </span>
                   <select
                     value={poStatus}
                     onChange={(e) => setPoStatus(e.target.value as PurchaseStatus)}
@@ -890,7 +1002,7 @@ export function SuppliersView({
                   >
                     {(Object.keys(PURCHASE_STATUS_META) as PurchaseStatus[]).map((st) => (
                       <option key={st} value={st}>
-                        {PURCHASE_STATUS_META[st].label}
+                        {getPurchaseStatusMeta(st, lang).label}
                       </option>
                     ))}
                   </select>
@@ -899,13 +1011,17 @@ export function SuppliersView({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-medium text-slate-700">Fournisseur *</span>
+                    <span className="text-xs font-medium text-slate-700">
+                      {pick('Fournisseur *', 'Mpamatsy *')}
+                    </span>
                     <button
                       type="button"
                       onClick={() => setQuickSupOpen((v) => !v)}
                       className="text-[11px] font-medium text-[#0F4C3A] hover:underline"
                     >
-                      {quickSupOpen ? 'Fermer' : '+ Nouveau fournisseur'}
+                      {quickSupOpen
+                        ? t('action_close')
+                        : pick('+ Nouveau fournisseur', '+ Mpamatsy vaovao')}
                     </button>
                   </div>
                   <select
@@ -924,8 +1040,8 @@ export function SuppliersView({
                         );
                         if (s.origin === 'madagascar') {
                           setPoCustoms(0);
-                          setPoCargo('Retrait atelier / livraison locale');
-                        } else if (poCargo === 'Retrait atelier / livraison locale') {
+                          setPoCargo(pick('Retrait atelier / livraison locale', 'Alaina aty an-toerana'));
+                        } else if (poCargo === 'Retrait atelier / livraison locale' || poCargo === 'Alaina aty an-toerana') {
                           setPoCargo('MadaCargo Aérien');
                         }
                       }
@@ -934,7 +1050,7 @@ export function SuppliersView({
                   >
                     {state.suppliers.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({ORIGIN_LABELS[s.origin]})
+                        {s.name} ({getOriginLabel(s.origin, lang)})
                       </option>
                     ))}
                   </select>
@@ -944,7 +1060,7 @@ export function SuppliersView({
                         type="text"
                         value={quickSupName}
                         onChange={(e) => setQuickSupName(e.target.value)}
-                        placeholder="Nom fournisseur / usine *"
+                        placeholder={pick('Nom fournisseur / usine *', 'Anaran’ny mpamatsy / orinasa *')}
                         className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                       />
                       <div className="flex gap-1.5">
@@ -955,9 +1071,9 @@ export function SuppliersView({
                           }
                           className="flex-1 min-w-0 px-2 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
                         >
-                          <option value="chine">Import Chine (CNY)</option>
-                          <option value="madagascar">Madagascar (Ar)</option>
-                          <option value="autre_import">Autre import (USD)</option>
+                          <option value="chine">{getOriginLabel('chine', lang)} (CNY)</option>
+                          <option value="madagascar">{getOriginLabel('madagascar', lang)} (Ar)</option>
+                          <option value="autre_import">{getOriginLabel('autre_import', lang)} (USD)</option>
                         </select>
                         <button
                           type="button"
@@ -996,11 +1112,16 @@ export function SuppliersView({
                             );
                             setQuickSupName('');
                             setQuickSupOpen(false);
-                            onNotify(`Fournisseur « ${sup.name} » ajouté et sélectionné.`);
+                            onNotify(
+                              pick(
+                                `Fournisseur « ${sup.name} » ajouté et sélectionné.`,
+                                `Tafiditra sy voafidy ny mpamatsy « ${sup.name} ».`,
+                              ),
+                            );
                           }}
                           className="px-2.5 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg"
                         >
-                          Créer
+                          {pick('Créer', 'Forony')}
                         </button>
                       </div>
                     </div>
@@ -1008,7 +1129,9 @@ export function SuppliersView({
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <label className="block space-y-1">
-                    <span className="text-xs font-medium text-slate-700">Devise</span>
+                    <span className="text-xs font-medium text-slate-700">
+                      {pick('Devise', 'Vola')}
+                    </span>
                     <select
                       value={poCurrency}
                       onChange={(e) => setPoCurrency(e.target.value as 'MGA' | 'CNY' | 'USD')}
@@ -1020,7 +1143,9 @@ export function SuppliersView({
                     </select>
                   </label>
                   <label className="block space-y-1">
-                    <span className="text-xs font-medium text-slate-700">Taux → Ar</span>
+                    <span className="text-xs font-medium text-slate-700">
+                      {pick('Taux → Ar', 'Taha → Ar')}
+                    </span>
                     <input
                       type="number"
                       min={1}
@@ -1032,17 +1157,21 @@ export function SuppliersView({
                   </label>
                 </div>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Cargo / Transitaire</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Cargo / Transitaire', 'Kargo / Mpandefa')}
+                  </span>
                   <input
                     type="text"
                     value={poCargo}
                     onChange={(e) => setPoCargo(e.target.value)}
-                    placeholder="Ex. MadaCargo Aérien / Maritime"
+                    placeholder="MadaCargo Aérien / Maritime"
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">N° suivi / ETA</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('N° suivi / ETA', 'Tracking / ETA')}
+                  </span>
                   <div className="grid grid-cols-2 gap-2">
                     <input
                       type="text"
@@ -1063,7 +1192,9 @@ export function SuppliersView({
 
               <div className="border-t border-slate-100 pt-3 space-y-2">
                 <div className="flex justify-between items-center">
-                  <span className="text-xs font-semibold text-slate-700">Articles physiques commandés</span>
+                  <span className="text-xs font-semibold text-slate-700">
+                    {pick('Articles physiques commandés', 'Entana ara-batana nofandrihana')}
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
@@ -1081,7 +1212,7 @@ export function SuppliersView({
                     }}
                     className="text-xs font-medium text-[#0F4C3A] hover:underline"
                   >
-                    + Ligne article
+                    {pick('+ Ligne article', '+ Hanampy vokatra')}
                   </button>
                 </div>
                 {poItems.map((item, idx) => (
@@ -1110,7 +1241,7 @@ export function SuppliersView({
                       type="number"
                       min={1}
                       value={item.qty}
-                      aria-label="Quantité"
+                      aria-label={pick('Quantité', 'Isa')}
                       onChange={(e) => {
                         const next = [...poItems];
                         next[idx] = { ...item, qty: Math.max(1, Number(e.target.value) || 1) };
@@ -1123,7 +1254,7 @@ export function SuppliersView({
                       min={0}
                       step="0.01"
                       value={item.unitCostForeign}
-                      aria-label={`Prix unitaire ${poCurrency}`}
+                      aria-label={`${pick('Prix unitaire', 'Vidiny tsirairay')} ${poCurrency}`}
                       onChange={(e) => {
                         const next = [...poItems];
                         next[idx] = {
@@ -1138,7 +1269,7 @@ export function SuppliersView({
                     <button
                       type="button"
                       onClick={() => setPoItems(poItems.filter((_, i) => i !== idx))}
-                      aria-label="Supprimer la ligne"
+                      aria-label={t('action_delete')}
                       className="col-span-2 sm:col-span-1 p-1.5 text-slate-400 hover:text-rose-600 flex justify-center"
                     >
                       <X className="w-4 h-4" />
@@ -1150,7 +1281,9 @@ export function SuppliersView({
               <div className={`border-t border-slate-100 pt-3 grid grid-cols-2 ${isLocalPo ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-3`}>
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">
-                    {isLocalPo ? 'Transport local (Ar)' : 'Fret / Cargo (Ar)'}
+                    {isLocalPo
+                      ? pick('Transport local (Ar)', 'Fitaterana eto an-toerana (Ar)')
+                      : pick('Fret / Cargo (Ar)', 'Kargo / Fitaterana (Ar)')}
                   </span>
                   <input
                     type="number"
@@ -1162,7 +1295,9 @@ export function SuppliersView({
                 </label>
                 {!isLocalPo && (
                   <label className="block space-y-1">
-                    <span className="text-xs font-medium text-slate-700">Douane (Ar)</span>
+                    <span className="text-xs font-medium text-slate-700">
+                      {pick('Douane (Ar)', 'Fadintseranana (Ar)')}
+                    </span>
                     <input
                       type="number"
                       min={0}
@@ -1173,7 +1308,9 @@ export function SuppliersView({
                   </label>
                 )}
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Autres frais (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Autres frais (Ar)', 'Saram-pitantanana hafa (Ar)')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -1183,7 +1320,9 @@ export function SuppliersView({
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Acompte payé (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {pick('Acompte payé (Ar)', 'Ampahany efa voaloa (Ar)')}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -1194,19 +1333,21 @@ export function SuppliersView({
                 </label>
               </div>
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Note / Observations</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {pick('Note / Observations', 'Fanamarihana')}
+                </span>
                 <input
                   type="text"
                   value={poNote}
                   onChange={(e) => setPoNote(e.target.value)}
-                  placeholder="Colis fragile, facture jointe..."
+                  placeholder={pick('Colis fragile, facture jointe...', 'Entana mora vaky, misy faktiora...')}
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                 />
               </label>
             </div>
             <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="text-xs text-slate-600 tabular-nums">
-                Coût total rendu :{' '}
+                {pick('Coût total rendu :', 'Total tonga an-toerana :')}{' '}
                 <span className="font-mono text-base font-bold text-[#0F4C3A]">
                   {formatAr(draftLandedAr)}
                 </span>
@@ -1220,13 +1361,13 @@ export function SuppliersView({
                   }}
                   className="px-3 py-2 text-sm text-slate-600"
                 >
-                  Annuler
+                  {t('action_cancel')}
                 </button>
                 <button
                   type="submit"
                   className="px-4 py-2 bg-[#0F4C3A] text-white text-sm font-medium rounded-lg hover:bg-[#0B3A2C]"
                 >
-                  {editingPo ? 'Enregistrer modifications' : 'Créer l’arrivage'}
+                  {editingPo ? t('action_save') : pick('Créer l’arrivage', 'Raiketo ny fividianana')}
                 </button>
               </div>
             </div>

@@ -223,7 +223,132 @@ export const TREASURY_CATEGORY_LABELS: Record<TreasuryCategory, string> = {
   autre: 'Autre mouvement',
 };
 
+const THEME_OPTIONS_MG: Record<AppTheme, { label: string; description: string }> = {
+  emerald: { label: 'Émeraude Royal', description: 'Mazava kanto · Maitso Madagascar & Volamena' },
+  obsidian: { label: 'Obsidienne Or', description: 'Maizina raitra · Ardoise & Champagne' },
+  indigo: { label: 'Indigo Exécutif', description: 'Mazava maoderina · Manga lalina & Alimo' },
+  terracotta: { label: 'Terre & Cuivre', description: 'Endrika kanto · Fotsy mafana & Tanimena' },
+};
+
+const CHANNEL_LABELS_MG: Record<SocialChannel, string> = {
+  direct: 'Varotra mivantana / Tranobarotra',
+  facebook: 'Facebook Live',
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+  tiktok: 'TikTok',
+};
+
+const SALE_TYPE_LABELS_MG: Record<SaleType, string> = {
+  detail: 'Antsinjarany',
+  gros: 'Ambongadiny',
+};
+
+const ORDER_STATUS_MG: Record<OrderStatus, string> = {
+  nouvelle: 'Vaovao',
+  confirmee: 'Voamarina',
+  payee: 'Voaloa',
+  en_livraison: 'Eo am-panaterana',
+  livree: 'Voatery / Tonga',
+  annulee: 'Nofoanana',
+};
+
+const PAYMENT_METHOD_MG: Record<PaymentMethod, string> = {
+  mvola: 'MVola',
+  orange_money: 'Orange Money',
+  airtel_money: 'Airtel Money',
+  cash_livraison: 'Lelavola / Kazy',
+  banque: 'Banky / Virement',
+};
+
+const PAYMENT_STATUS_MG: Record<PaymentStatus, string> = {
+  en_attente: 'Miandry',
+  partiel: 'Ampahany / Acompte',
+  verifie: 'Voaloa & voamarina',
+  echoue: 'Tsy voaray',
+};
+
+const DELIVERY_MODE_MG: Record<DeliveryMode, string> = {
+  retrait_boutique: 'Alao any an-tsena',
+  motard_tana: 'Mpitatitra moto Tana',
+  coursier_interne: 'Mpitatitra anatiny',
+  taxi_brousse: 'Entana taxi-brousse',
+};
+
+const PURCHASE_STATUS_MG: Record<PurchaseStatus, string> = {
+  brouillon: 'Drafitra',
+  commande: 'Nafarana',
+  en_transit: 'An-dalana',
+  dedouanement: 'Famoahana amin’ny fadintseranana',
+  recu: 'Tonga tao amin’ny tahiry',
+  annule: 'Nofoanana',
+};
+
+const ORIGIN_LABELS_MG: Record<'madagascar' | 'chine' | 'autre_import', string> = {
+  madagascar: 'Eto an-toerana (MG)',
+  chine: 'Avy any Sina',
+  autre_import: 'Fafarana hafa',
+};
+
+const TREASURY_CATEGORY_MG: Record<TreasuryCategory, string> = {
+  vente: 'Varotra tranobarotra / tambajotra',
+  creance_client: 'Fandraisana trosan’ny mpanjifa',
+  achat_fournisseur: 'Fividianana / fandoavana mpamatsy',
+  transit_cargo: 'Saran-dalana, cargo & fadintseranana',
+  livreur: 'Saran’ny mpitatitra / famerenam-bola',
+  publicite_sociale: 'Dokam-barotra (Meta / TikTok Ads)',
+  emballage: 'Fonosana & kitapo',
+  loyer_charges: 'Hofan-trano & fandaniana',
+  salaire: 'Karama & tambiny',
+  autre: 'Fivezivezena hafa',
+};
+
+export function getThemeOptionCopy(theme: AppTheme, lang: 'fr' | 'mg'): { label: string; description: string } {
+  const base = THEME_OPTIONS.find((x) => x.id === theme) || THEME_OPTIONS[0];
+  if (lang === 'mg') return THEME_OPTIONS_MG[theme] || { label: base.label, description: base.description };
+  return { label: base.label, description: base.description };
+}
+
+export function getChannelLabel(ch: SocialChannel, lang: 'fr' | 'mg'): string {
+  return lang === 'mg' ? CHANNEL_LABELS_MG[ch] : CHANNEL_LABELS[ch];
+}
+
+export function getSaleTypeLabel(st: SaleType, lang: 'fr' | 'mg'): string {
+  return lang === 'mg' ? SALE_TYPE_LABELS_MG[st] : SALE_TYPE_LABELS[st];
+}
+
+export function getOrderStatusMeta(status: OrderStatus, lang: 'fr' | 'mg'): { label: string; colorClass: string } {
+  const meta = ORDER_STATUS_META[status];
+  return lang === 'mg' ? { ...meta, label: ORDER_STATUS_MG[status] } : meta;
+}
+
+export function getPaymentMethodLabel(m: PaymentMethod, lang: 'fr' | 'mg'): string {
+  return lang === 'mg' ? PAYMENT_METHOD_MG[m] : PAYMENT_METHOD_LABELS[m];
+}
+
+export function getPaymentStatusMeta(s: PaymentStatus, lang: 'fr' | 'mg'): { label: string; colorClass: string } {
+  const meta = PAYMENT_STATUS_LABELS[s];
+  return lang === 'mg' ? { ...meta, label: PAYMENT_STATUS_MG[s] } : meta;
+}
+
+export function getDeliveryModeLabel(d: DeliveryMode, lang: 'fr' | 'mg'): string {
+  return lang === 'mg' ? DELIVERY_MODE_MG[d] : DELIVERY_MODE_LABELS[d];
+}
+
+export function getPurchaseStatusMeta(s: PurchaseStatus, lang: 'fr' | 'mg'): { label: string; colorClass: string } {
+  const meta = PURCHASE_STATUS_META[s];
+  return lang === 'mg' ? { ...meta, label: PURCHASE_STATUS_MG[s] } : meta;
+}
+
+export function getOriginLabel(o: 'madagascar' | 'chine' | 'autre_import', lang: 'fr' | 'mg'): string {
+  return lang === 'mg' ? ORIGIN_LABELS_MG[o] : ORIGIN_LABELS[o];
+}
+
+export function getTreasuryCategoryLabel(c: TreasuryCategory, lang: 'fr' | 'mg'): string {
+  return lang === 'mg' ? TREASURY_CATEGORY_MG[c] : TREASURY_CATEGORY_LABELS[c];
+}
+
 export function buildCustomerMessage(order: Order, settings: ShopSettings): string {
+  const lang = settings.language === 'mg' ? 'mg' : 'fr';
   const lines = order.items.map(
     (item) =>
       `• ${item.qty} × ${item.name}${item.variant ? ` (${item.variant})` : ''} — ${formatAr(item.qty * item.unitPriceAr)}`,
@@ -239,8 +364,35 @@ export function buildCustomerMessage(order: Order, settings: ShopSettings): stri
         : order.paymentMethod === 'airtel_money'
           ? `Airtel Money : ${settings.airtelMoneyNumber}`
           : order.paymentMethod === 'banque'
-            ? `Banque : ${settings.bankAccount}`
-            : 'Paiement en espèces';
+            ? `${lang === 'mg' ? 'Banky' : 'Banque'} : ${settings.bankAccount}`
+            : lang === 'mg'
+              ? 'Fandoavana lelavola'
+              : 'Paiement en espèces';
+
+  if (lang === 'mg') {
+    return [
+      `Miarahaba ${order.customerName}, misaotra tamin’ny baiko tao amin’ny ${settings.shopName} !`,
+      `Ref. : ${order.reference} (${getSaleTypeLabel(order.saleType || 'detail', 'mg')})`,
+      '',
+      ...lines,
+      order.deliveryFeeAr > 0
+        ? `Fanaterana (${order.district}, ${order.city}) : ${formatAr(order.deliveryFeeAr)}`
+        : 'Alao any an-tsena : 0 Ar',
+      order.discountAr > 0 ? `Fihenam-bidy : -${formatAr(order.discountAr)}` : '',
+      `Totaly : ${formatAr(total)}`,
+      order.amountPaidAr > 0 ? `Efa voaloa : ${formatAr(order.amountPaidAr)}` : '',
+      remaining > 0 ? `Mbola tsy voaloa : ${formatAr(remaining)}` : 'Sata : Voaloa feno',
+      '',
+      `Fomba fandoavana : ${getPaymentMethodLabel(order.paymentMethod, 'mg')}`,
+      paymentLine,
+      order.paymentReference ? `Ref. voaray : ${order.paymentReference}` : '',
+      '',
+      `Fanaterana : ${getDeliveryModeLabel(order.deliveryMode, 'mg')}${order.courierName ? ` (${order.courierName})` : ''}`,
+      `Fifandraisana : ${settings.phone}`,
+    ]
+      .filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''))
+      .join('\n');
+  }
 
   return [
     `Bonjour ${order.customerName}, merci pour votre commande chez ${settings.shopName} !`,
@@ -266,8 +418,21 @@ export function buildCustomerMessage(order: Order, settings: ShopSettings): stri
     .join('\n');
 }
 
-export function buildCourierMessage(order: Order): string {
+export function buildCourierMessage(order: Order, lang: 'fr' | 'mg' = 'fr'): string {
   const remaining = getOrderRemaining(order);
+  if (lang === 'mg') {
+    const toCollect = remaining === 0 ? '0 Ar (efa voaloa feno)' : formatAr(remaining);
+    return [
+      `FANATERANA ${order.reference}`,
+      `Mpanjifa : ${order.customerName} (${order.customerPhone})`,
+      `Adiresy : ${order.district}, ${order.city}${order.addressNote ? ` — ${order.addressNote}` : ''}`,
+      `Entana : ${order.items.map((i) => `${i.qty}× ${i.name}`).join(', ')}`,
+      `Vola ho raisina : ${toCollect}`,
+      order.note ? `Fanamarihana : ${order.note}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
   const toCollect = remaining === 0 ? '0 Ar (déjà soldé)' : formatAr(remaining);
   return [
     `LIVRAISON ${order.reference}`,
@@ -282,12 +447,29 @@ export function buildCourierMessage(order: Order): string {
 }
 
 export function buildSocialCaption(product: Product, settings: ShopSettings): string {
+  const lang = settings.language === 'mg' ? 'mg' : 'fr';
+  const isService = product.itemType === 'service';
+  if (lang === 'mg') {
+    return [
+      `${product.name} — ${formatAr(product.priceAr)}${product.wholesalePriceAr ? ` (Ambongadiny manomboka ${product.wholesaleMinQty || 5} : ${formatAr(product.wholesalePriceAr)})` : ''}`,
+      product.description,
+      '',
+      `Karazany : ${product.variant}`,
+      isService ? 'Serivisy azo atao araka ny fandaharam-potoana' : `Tahiry misy : ${product.stock}`,
+      '',
+      `Fandoavana : MVola (${settings.mvolaNumber}) · Orange Money · Airtel Money · Lelavola`,
+      `Varotra mivantana · Fanaterana Tana & colis faritany rehetra`,
+      `Manafara amin’ny MP na WhatsApp : ${settings.phone}`,
+      '',
+      `#${settings.shopName.replace(/\s+/g, '')} #Madagascar #TanaShopping #LivraisonTana`,
+    ].join('\n');
+  }
   return [
     `${product.name} — ${formatAr(product.priceAr)}${product.wholesalePriceAr ? ` (Gros dès ${product.wholesaleMinQty || 5} pcs : ${formatAr(product.wholesalePriceAr)})` : ''}`,
     product.description,
     '',
     `Variante : ${product.variant}`,
-    `Stock disponible : ${product.stock} pièce${product.stock > 1 ? 's' : ''}`,
+    isService ? 'Prestation disponible sur rendez-vous' : `Stock disponible : ${product.stock} pièce${product.stock > 1 ? 's' : ''}`,
     '',
     `Paiement : MVola (${settings.mvolaNumber}) · Orange Money · Airtel Money · Cash`,
     `Vente directe boutique · Livraison Tana & colis toutes provinces`,

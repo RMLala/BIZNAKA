@@ -190,6 +190,60 @@ export function isLicenseSessionExpired(session: LicenseSession): boolean {
   return false;
 }
 
+export interface LicenseExpiryInfo {
+  hasToken: boolean;
+  hasExpiry: boolean;
+  isPerpetual: boolean;
+  isExpired: boolean;
+  isRevoked: boolean;
+  expiresAt?: string;
+  msRemaining: number | null;
+  daysRemaining: number | null;
+  hoursRemaining: number | null;
+  isExpiringSoon: boolean;
+}
+
+export function getLicenseExpiryInfo(
+  session: LicenseSession,
+  reminderThresholdDays = 7,
+): LicenseExpiryInfo {
+  const hasToken = Boolean(session.token);
+  const isRevoked = Boolean(session.revoked);
+  const hasExpiry = Boolean(session.expiresAt);
+  const expMs = session.expiresAt ? new Date(session.expiresAt).getTime() : NaN;
+  const validExpMs = Number.isFinite(expMs) ? expMs : null;
+  const msRemaining = validExpMs !== null ? validExpMs - Date.now() : null;
+  const isExpired =
+    Boolean(session.expired) ||
+    isRevoked ||
+    (hasToken && msRemaining !== null && msRemaining <= 0);
+  const isPerpetual = hasToken && !hasExpiry && !isExpired && !isRevoked;
+
+  const hoursRemaining =
+    msRemaining !== null ? Math.max(0, Math.ceil(msRemaining / (1000 * 60 * 60))) : null;
+  const daysRemaining =
+    msRemaining !== null ? Math.max(0, Math.ceil(msRemaining / (1000 * 60 * 60 * 24))) : null;
+  const isExpiringSoon =
+    hasToken &&
+    !isExpired &&
+    !isRevoked &&
+    daysRemaining !== null &&
+    daysRemaining <= reminderThresholdDays;
+
+  return {
+    hasToken,
+    hasExpiry,
+    isPerpetual,
+    isExpired,
+    isRevoked,
+    expiresAt: session.expiresAt,
+    msRemaining,
+    daysRemaining,
+    hoursRemaining,
+    isExpiringSoon,
+  };
+}
+
 export function loadLicenseSession(): LicenseSession {
   try {
     const raw = window.localStorage.getItem(LICENSE_KEY);

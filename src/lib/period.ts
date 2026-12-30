@@ -19,6 +19,19 @@ export const PERIOD_PRESET_LABELS: Record<PeriodPreset, string> = {
   custom: 'Personnalisé',
 };
 
+export const PERIOD_PRESET_LABELS_MG: Record<PeriodPreset, string> = {
+  all: 'Fe-potoana rehetra',
+  today: 'Anio',
+  '7d': '7 andro farany',
+  '30d': '30 andro farany',
+  '90d': '90 andro farany',
+  '6m': '6 volana farany',
+  this_month: 'Ity volana ity',
+  last_month: 'Volana lasa',
+  this_year: 'Ity taona ity',
+  custom: 'Safidy manokana',
+};
+
 function toDateKey(d: Date): string {
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -88,10 +101,11 @@ export function matchesPeriod(isoOrDate: string | undefined, period: PeriodFilte
   return true;
 }
 
-export function getPeriodLabel(period: PeriodFilterValue): string {
-  if (period.preset !== 'custom') return PERIOD_PRESET_LABELS[period.preset];
+export function getPeriodLabel(period: PeriodFilterValue, lang: 'fr' | 'mg' = 'fr'): string {
+  const labels = lang === 'mg' ? PERIOD_PRESET_LABELS_MG : PERIOD_PRESET_LABELS;
+  if (period.preset !== 'custom') return labels[period.preset];
   if (period.from && period.to) return `${period.from} → ${period.to}`;
-  if (period.from) return `Depuis ${period.from}`;
-  if (period.to) return `Jusqu’au ${period.to}`;
-  return 'Personnalisé';
+  if (period.from) return lang === 'mg' ? `Manomboka ${period.from}` : `Depuis ${period.from}`;
+  if (period.to) return lang === 'mg' ? `Hatramin’ny ${period.to}` : `Jusqu’au ${period.to}`;
+  return labels.custom;
 }

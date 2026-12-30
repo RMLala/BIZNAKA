@@ -329,12 +329,14 @@ export type TranslationKey = keyof typeof TRANSLATIONS.fr;
 interface I18nContextValue {
   lang: AppLanguage;
   t: (key: TranslationKey) => string;
+  pick: <T = string>(fr: T, mg: T) => T;
   setLang?: (lang: AppLanguage) => void;
 }
 
 const I18nContext = createContext<I18nContextValue>({
   lang: 'fr',
   t: (key) => TRANSLATIONS.fr[key],
+  pick: (fr) => fr,
 });
 
 export function I18nProvider({
@@ -351,6 +353,7 @@ export function I18nProvider({
     lang: safeLang,
     setLang,
     t: (key) => TRANSLATIONS[safeLang][key] || TRANSLATIONS.fr[key],
+    pick: (fr, mg) => (safeLang === 'mg' ? mg : fr),
   };
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
 }

@@ -31,7 +31,7 @@ export function LockScreen({
   onConfigChange,
   onUnlock,
 }: LockScreenProps) {
-  const { t } = useI18n();
+  const { lang, setLang, t, pick } = useI18n();
   const isSetupMode = !config.pinHash;
   const [step, setStep] = useState<'enter' | 'create' | 'confirm'>(isSetupMode ? 'create' : 'enter');
   const [pin, setPin] = useState('');
@@ -98,7 +98,9 @@ export function LockScreen({
 
     if (step === 'confirm') {
       if (nextPin !== firstPin) {
-        setError('Les deux codes PIN ne correspondent pas.');
+        setError(
+          pick('Les deux codes PIN ne correspondent pas.', 'Tsy mitovy ireo kaody PIN roa ireo.'),
+        );
         setPin('');
         setFirstPin('');
         setStep('create');
@@ -132,9 +134,19 @@ export function LockScreen({
     } else {
       setPin('');
       if (res.lockedMsRemaining) {
-        setError(`Trop d’essais. Patientez ${Math.ceil(res.lockedMsRemaining / 1000)} s.`);
+        setError(
+          pick(
+            `Trop d’essais. Patientez ${Math.ceil(res.lockedMsRemaining / 1000)} s.`,
+            `Be loatra ny fanandramana. Miandrasa ${Math.ceil(res.lockedMsRemaining / 1000)} s.`,
+          ),
+        );
       } else {
-        setError(`Code PIN incorrect (${res.nextConfig.failedAttempts}/5).`);
+        setError(
+          pick(
+            `Code PIN incorrect (${res.nextConfig.failedAttempts}/5).`,
+            `Diso ny kaody PIN (${res.nextConfig.failedAttempts}/5).`,
+          ),
+        );
       }
     }
   };
@@ -160,7 +172,12 @@ export function LockScreen({
     if (ok) {
       onUnlock();
     } else {
-      setError('Vérification biométrique annulée ou non reconnue.');
+      setError(
+        pick(
+          'Vérification biométrique annulée ou non reconnue.',
+          'Najanona na tsy voamarina ny biométrie.',
+        ),
+      );
     }
   };
 
@@ -169,7 +186,12 @@ export function LockScreen({
     const credId = await registerBiometric(ownerName || shopName);
     setBusy(false);
     if (!credId) {
-      setError('Biométrie indisponible sur cet appareil. Créez plutôt un code PIN.');
+      setError(
+        pick(
+          'Biométrie indisponible sur cet appareil. Créez plutôt un code PIN.',
+          'Tsy mandeha amin’ity fitaovana ity ny biométrie. Mamoròna kaody PIN.',
+        ),
+      );
       return;
     }
     const updated: SecurityConfig = {
@@ -192,6 +214,24 @@ export function LockScreen({
   return (
     <div className="min-h-[100dvh] w-full flex flex-col items-center justify-center p-3.5 sm:p-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <div className="w-full max-w-sm rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 sm:p-7 space-y-4 sm:space-y-6">
+        {setLang && (
+          <div className="flex justify-end">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              {(['fr', 'mg'] as const).map((codeLang) => (
+                <button
+                  key={codeLang}
+                  type="button"
+                  onClick={() => setLang(codeLang)}
+                  className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                    lang === codeLang ? 'bg-white text-[#0F4C3A] shadow-sm' : 'text-slate-500'
+                  }`}
+                >
+                  {codeLang}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-col items-center text-center space-y-2.5 sm:space-y-3">
           <BiznakaLogo size="md" />
           <div className="relative">
@@ -208,17 +248,23 @@ export function LockScreen({
           <div>
             <h1 className="text-lg font-bold tracking-tight">
               {step === 'create'
-                ? 'Sécurisez votre boutique'
+                ? pick('Sécurisez votre boutique', 'Arovy ny tranobarotrao')
                 : step === 'confirm'
-                  ? 'Confirmez votre code PIN'
+                  ? pick('Confirmez votre code PIN', 'Hamafiso ny kaody PIN')
                   : shopName}
             </h1>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               {step === 'create'
-                ? 'Créez un code PIN à 4 chiffres pour protéger votre caisse et vos données.'
+                ? pick(
+                    'Créez un code PIN à 4 chiffres pour protéger votre caisse et vos données.',
+                    'Mamoròna kaody PIN isa 4 hiarovana ny kazy sy ny angonao.',
+                  )
                 : step === 'confirm'
-                  ? 'Saisissez une deuxième fois le même code PIN.'
-                  : `Bonjour ${ownerName} — saisissez votre code PIN.`}
+                  ? pick('Saisissez une deuxième fois le même code PIN.', 'Ampidiro fanindroany ilay kaody PIN.')
+                  : pick(
+                      `Bonjour ${ownerName} — saisissez votre code PIN.`,
+                      `Manao ahoana ${ownerName} — ampidiro ny kaody PIN.`,
+                    )}
             </p>
           </div>
         </div>
@@ -242,7 +288,7 @@ export function LockScreen({
         )}
         {lockSeconds > 0 && (
           <p className="text-center text-xs font-mono text-amber-600">
-            Verrouillage temporaire : {lockSeconds} s
+            {pick('Verrouillage temporaire', 'Mihidy vetivety')} : {lockSeconds} s
           </p>
         )}
 
@@ -315,12 +361,15 @@ export function LockScreen({
               className="w-full py-2 px-3 rounded-lg border border-[var(--border-color)] text-xs font-medium inline-flex items-center justify-center gap-2 hover:bg-[var(--bg-subtle)]"
             >
               <Fingerprint className="w-4 h-4 text-[var(--accent)]" />
-              Activer aussi la biométrie
+              {pick('Activer aussi la biométrie', 'Alefaso koa ny biométrie')}
             </button>
           )}
           {isSetupMode && config.biometricEnabled && (
             <p className="text-xs text-emerald-700 font-medium">
-              Biométrie enregistrée — terminez en choisissant votre PIN de secours.
+              {pick(
+                'Biométrie enregistrée — terminez en choisissant votre PIN de secours.',
+                'Voatahiry ny biométrie — farano amin’ny fisafidianana PIN fiarovana.',
+              )}
             </p>
           )}
           {isSetupMode && (
@@ -329,7 +378,7 @@ export function LockScreen({
               onClick={handleSkipSetup}
               className="text-xs text-[var(--text-muted)] hover:underline pt-1"
             >
-              Configurer plus tard dans Paramètres
+              {pick('Configurer plus tard dans Paramètres', 'Handrindra aoriana ao amin’ny Fandrindrana')}
             </button>
           )}
         </div>
