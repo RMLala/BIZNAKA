@@ -10,6 +10,7 @@ import {
   verifyPin,
 } from '../lib/security';
 import { BiznakaLogo } from './BiznakaLogo';
+import { useI18n } from '../lib/i18n';
 
 interface LockScreenProps {
   config: SecurityConfig;
@@ -30,6 +31,7 @@ export function LockScreen({
   onConfigChange,
   onUnlock,
 }: LockScreenProps) {
+  const { t } = useI18n();
   const isSetupMode = !config.pinHash;
   const [step, setStep] = useState<'enter' | 'create' | 'confirm'>(isSetupMode ? 'create' : 'enter');
   const [pin, setPin] = useState('');
@@ -188,9 +190,9 @@ export function LockScreen({
   };
 
   return (
-    <div className="min-h-screen w-full flex flex-col items-center justify-center p-5 bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <div className="w-full max-w-sm rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-7 space-y-6">
-        <div className="flex flex-col items-center text-center space-y-3">
+    <div className="min-h-[100dvh] w-full flex flex-col items-center justify-center p-3.5 sm:p-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="w-full max-w-sm rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 sm:p-7 space-y-4 sm:space-y-6">
+        <div className="flex flex-col items-center text-center space-y-2.5 sm:space-y-3">
           <BiznakaLogo size="md" />
           <div className="relative">
             <img
@@ -302,7 +304,7 @@ export function LockScreen({
               className="w-full py-2 px-3 rounded-lg bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-medium inline-flex items-center justify-center gap-2 hover:opacity-90"
             >
               <Fingerprint className="w-4 h-4" />
-              Déverrouiller par empreinte / Face ID
+              {t('lock_bio')}
             </button>
           )}
           {isSetupMode && bioAvailable && !config.biometricEnabled && (

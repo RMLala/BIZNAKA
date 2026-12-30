@@ -18,8 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AppLanguage,
   AppTheme,
   BiznakaState,
+  BusinessActivity,
   CloudConfigStatus,
   CloudFileMeta,
   CloudQuotaInfo,
@@ -29,6 +31,13 @@ import type {
 } from '../types/biznaka';
 import { MERCHANT_AVATAR_URL } from '../data/seed';
 import { THEME_OPTIONS, formatBytes, formatDateTime } from '../lib/format';
+import { useI18n } from '../lib/i18n';
+import {
+  checkGitHubReleaseUpdate,
+  DEFAULT_GITHUB_REPO,
+  isNativeAndroidApp,
+  type AppUpdateCheckResult,
+} from '../lib/updater';
 import { compressAvatarImage } from '../lib/image';
 import {
   hashPin,
@@ -89,9 +98,12 @@ export function SettingsCloudView({
   onLicenseSessionChange,
   onNotify,
 }: SettingsCloudViewProps) {
+  const { t, lang } = useI18n();
   const [form, setForm] = useState<ShopSettings>(state.settings);
   const [avatarBusy, setAvatarBusy] = useState(false);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const [updateChecking, setUpdateChecking] = useState(false);
+  const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(null);
 
   // Cloud & License state
   const [cloudStatus, setCloudStatus] = useState<CloudConfigStatus | null>(null);
@@ -218,6 +230,53 @@ export function SettingsCloudView({
     setForm(nextSettings);
     onUpdateSettings(nextSettings);
     onNotify('Photo propriétaire réinitialisée.');
+  };
+
+  const handleSelectLanguage = (language: AppLanguage) => {
+    const nextSettings: ShopSettings = { ...form, language };
+    setForm(nextSettings);
+    onUpdateSettings(nextSettings);
+    onNotify(language === 'mg' ? 'Fiteny Malagasy navitrika.' : 'Langue française activée.');
+  };
+
+  const handleSelectActivity = (businessActivity: BusinessActivity) => {
+    const nextSettings: ShopSettings = { ...form, businessActivity };
+    setForm(nextSettings);
+    onUpdateSettings(nextSettings);
+    onNotify(
+      businessActivity === 'biens'
+        ? 'Mode activité : biens physiques.'
+        : businessActivity === 'services'
+          ? 'Mode activité : services / prestations.'
+          : 'Mode activité : biens physiques et services.',
+    );
+  };
+
+  const handleToggleAutoBackup = (enabled: boolean) => {
+    const nextSettings: ShopSettings = { ...form, autoBackupOnOpen: enabled };
+    setForm(nextSettings);
+    onUpdateSettings(nextSettings);
+    onNotify(
+      enabled
+        ? 'Sauvegarde automatique à l’ouverture activée.'
+        : 'Sauvegarde automatique à l’ouverture désactivée.',
+    );
+  };
+
+  const handleCheckUpdates = async () => {
+    setUpdateChecking(true);
+    setUpdateResult(null);
+    const repo = form.githubRepo || DEFAULT_GITHUB_REPO;
+    try {
+      const res = await checkGitHubReleaseUpdate(repo);
+      setUpdateResult(res);
+      if ('serviceWorker' in navigator && !isNativeAndroidApp()) {
+        const reg = await navigator.serviceWorker.getRegistration();
+        await reg?.update();
+      }
+    } finally {
+      setUpdateChecking(false);
+    }
   };
 
   // --- Theme immediate preview + persist ---
@@ -348,7 +407,11 @@ export function SettingsCloudView({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    persistSession({ ...session, lastLocalBackupAt: stamp.toISOString() });
+    const exportedIso = stamp.toISOString();
+    persistSession({ ...session, lastLocalBackupAt: exportedIso });
+    const nextSettings: ShopSettings = { ...form, lastExportedAt: exportedIso };
+    setForm(nextSettings);
+    onUpdateSettings(nextSettings);
     onNotify(`Sauvegarde complète enregistrée dans Téléchargements (${fileName}).`);
   };
 
@@ -687,6 +750,76 @@ export function SettingsCloudView({
         <span className="text-xs font-mono text-slate-500 whitespace-nowrap">
           {APP_NAME} v{APP_VERSION}
         </span>
+      </div>
+
+      {/* Row 0: Language & Business Activity */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">{t('lang_label')}</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {lang === 'mg'
+                ? 'Fiteny hampiasaina ao amin’ny fampiharana (voatazona ny teny ara-teknika toy ny Cloudflare, MVola, CSV, JSON).'
+                : 'Langue d’affichage de l’interface (les termes techniques comme Cloudflare, MVola, CSV, JSON restent inchangés).'}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {([
+              { id: 'fr' as AppLanguage, label: 'Français', sub: 'Langue par défaut' },
+              { id: 'mg' as AppLanguage, label: 'Malagasy', sub: 'Fiteny malagasy' },
+            ]).map((item) => {
+              const selected = (form.language || 'fr') === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectLanguage(item.id)}
+                  className={`p-3.5 rounded-xl border text-left transition-all ${
+                    selected
+                      ? 'border-[#0F4C3A] ring-2 ring-[#0F4C3A]/15 bg-[#ECF4F1]/40'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <p className="text-sm font-semibold text-slate-900">{item.label}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{item.sub}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">{t('activity_title')}</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Adapte le catalogue et les commandes aux biens physiques (import Chine / locaux), aux services, ou aux deux.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {([
+              { id: 'biens' as BusinessActivity, label: t('activity_biens'), sub: 'Stock, Chine & local' },
+              { id: 'services' as BusinessActivity, label: t('activity_services'), sub: 'Sans stock ni fret' },
+              { id: 'mixte' as BusinessActivity, label: t('activity_mixte'), sub: 'Les deux ensemble' },
+            ]).map((item) => {
+              const selected = (form.businessActivity || 'mixte') === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectActivity(item.id)}
+                  className={`p-3 rounded-xl border text-left transition-all ${
+                    selected
+                      ? 'border-[#0F4C3A] ring-2 ring-[#0F4C3A]/15 bg-[#ECF4F1]/40'
+                      : 'border-slate-200 hover:border-slate-300 bg-white'
+                  }`}
+                >
+                  <p className="text-xs font-semibold text-slate-900">{item.label}</p>
+                  <p className="text-[11px] text-slate-500 mt-0.5">{item.sub}</p>
+                </button>
+              );
+            })}
+          </div>
+        </section>
       </div>
 
       {/* Row 1: Theme selector */}
@@ -1250,7 +1383,7 @@ export function SettingsCloudView({
             )}
 
             <div className="space-y-2">
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-2">
                 <button
                   type="button"
                   disabled={actionBusy !== null}
@@ -1363,16 +1496,47 @@ export function SettingsCloudView({
             )}
           </section>
 
-          {/* Local Downloads Backup */}
-          <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          {/* Local Downloads Backup & Auto-backup */}
+          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Sauvegarde dans Téléchargements (JSON)
+                {t('settings_backup_title')}
               </h2>
               <p className="mt-1 text-xs text-slate-500">
                 Enregistre une archive complète (commandes, clients, trésorerie, photos articles et photo propriétaire) dans le dossier Téléchargements de votre appareil.
               </p>
             </div>
+
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-900 leading-relaxed">
+              <strong>{t('backup_warn_title')} :</strong> {t('backup_warn_desc')}
+            </div>
+
+            <label className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 bg-slate-50/70 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.autoBackupOnOpen !== false}
+                onChange={(e) => handleToggleAutoBackup(e.target.checked)}
+                className="mt-0.5 rounded border-slate-300"
+              />
+              <div className="text-xs leading-relaxed">
+                <p className="font-semibold text-slate-900">{t('backup_auto_label')}</p>
+                <p className="text-slate-500 mt-0.5">{t('backup_auto_desc')}</p>
+              </div>
+            </label>
+
+            <div className="text-[11px] text-slate-500 space-y-1">
+              <p>
+                {form.lastExportedAt
+                  ? `${t('backup_last_export')} ${formatDateTime(form.lastExportedAt)}`
+                  : t('backup_never_done')}
+              </p>
+              {session.lastCloudSyncAt && (
+                <p>
+                  {t('backup_last_cloud')} {formatDateTime(session.lastCloudSyncAt)}
+                </p>
+              )}
+            </div>
+
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -1398,6 +1562,98 @@ export function SettingsCloudView({
                 className="hidden"
               />
             </div>
+          </section>
+
+          {/* App Updates (Web PWA & Android APK via GitHub Releases) */}
+          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  {t('update_title')}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  {t('update_current')} <strong className="font-mono text-slate-800">v{APP_VERSION}</strong> ·{' '}
+                  {isNativeAndroidApp() ? 'APK Android' : 'PWA Web'}
+                </p>
+              </div>
+              <RefreshCw className={`w-4 h-4 text-[#0F4C3A] shrink-0 mt-1 ${updateChecking ? 'animate-spin' : ''}`} />
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-medium text-slate-600">
+                Dépôt GitHub Releases (pour APK Android)
+              </label>
+              <input
+                type="text"
+                value={form.githubRepo || DEFAULT_GITHUB_REPO}
+                onChange={(e) => setForm({ ...form, githubRepo: e.target.value })}
+                onBlur={() => onUpdateSettings({ ...form, githubRepo: form.githubRepo?.trim() || DEFAULT_GITHUB_REPO })}
+                placeholder="RMLala/BIZNAKA"
+                className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#0F4C3A]"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={updateChecking}
+              onClick={() => void handleCheckUpdates()}
+              className="w-full py-2.5 px-3 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] flex items-center justify-center gap-1.5 disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
+              {updateChecking ? t('update_checking') : t('update_check_btn')}
+            </button>
+
+            {updateResult && (
+              <div
+                className={`p-3 rounded-lg border text-xs space-y-2 ${
+                  updateResult.hasUpdate
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : updateResult.ok
+                      ? 'border-slate-200 bg-slate-50 text-slate-700'
+                      : 'border-amber-200 bg-amber-50 text-amber-900'
+                }`}
+              >
+                {updateResult.hasUpdate ? (
+                  <>
+                    <p className="font-semibold">
+                      {t('update_available_title')} : v{updateResult.latestVersion}
+                    </p>
+                    {updateResult.releaseNotes && (
+                      <p className="text-[11px] whitespace-pre-wrap opacity-90">{updateResult.releaseNotes}</p>
+                    )}
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {updateResult.apkDownloadUrl && (
+                        <a
+                          href={updateResult.apkDownloadUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white font-medium rounded-md hover:bg-[#0B3A2C]"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          {t('update_download_apk')}
+                        </a>
+                      )}
+                      {updateResult.releaseUrl && (
+                        <a
+                          href={updateResult.releaseUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-emerald-300 bg-white text-emerald-900 font-medium rounded-md hover:bg-emerald-100"
+                        >
+                          {t('update_open_release')}
+                        </a>
+                      )}
+                    </div>
+                  </>
+                ) : updateResult.notFound ? (
+                  <p>{t('update_not_found')}</p>
+                ) : updateResult.ok ? (
+                  <p>{t('update_up_to_date')}</p>
+                ) : (
+                  <p>{t('update_error')}</p>
+                )}
+              </div>
+            )}
           </section>
 
           {/* Sample / Demo Data Management */}
@@ -1448,9 +1704,9 @@ export function SettingsCloudView({
 
       {/* Restore confirmation modal */}
       {pendingRestore && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-[1px]">
+          <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="text-base font-semibold text-slate-900">
                 Confirmer la restauration
               </h3>
@@ -1462,7 +1718,7 @@ export function SettingsCloudView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-3 text-sm">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 text-sm">
               <p className="text-xs text-slate-500">
                 Source : <strong className="text-slate-800">{pendingRestore.source}</strong> (
                 {pendingRestore.sizeLabel})
@@ -1479,7 +1735,7 @@ export function SettingsCloudView({
                 Cette action remplacera les données actuellement présentes sur cet appareil.
               </p>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+            <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setPendingRestore(null)}
@@ -1501,9 +1757,9 @@ export function SettingsCloudView({
 
       {/* Load demo data confirmation modal */}
       {confirmDemoOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-[1px]">
+          <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="text-base font-semibold text-slate-900">
                 Charger les données d’exemple
               </h3>
@@ -1515,7 +1771,7 @@ export function SettingsCloudView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
               <p>
                 Cette action charge la boutique de démonstration <strong className="text-slate-900">Atelier Soa Tana</strong> (articles, commandes détail & gros, clients, fournisseurs Chine/Madagascar, livreurs et trésorerie).
               </p>
@@ -1523,7 +1779,7 @@ export function SettingsCloudView({
                 Votre thème visuel, votre photo propriétaire et votre code PIN seront conservés.
               </p>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+            <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setConfirmDemoOpen(false)}
@@ -1548,9 +1804,9 @@ export function SettingsCloudView({
 
       {/* Clear all data confirmation modal */}
       {confirmClearOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-[1px]">
+          <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h3 className="text-base font-semibold text-slate-900">
                 Effacer toutes les données ?
               </h3>
@@ -1562,7 +1818,7 @@ export function SettingsCloudView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-3 text-xs text-slate-600 leading-relaxed">
               <p>
                 Cette action supprime les <strong className="text-slate-900">commandes, articles, clients, fournisseurs, arrivages, livreurs, mouvements de trésorerie et créances/dettes</strong> sur cet appareil pour démarrer à zéro.
               </p>
@@ -1579,7 +1835,7 @@ export function SettingsCloudView({
                 <span>Réinitialiser aussi les catégories et zones de livraison</span>
               </label>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+            <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50 flex justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setConfirmClearOpen(false)}

@@ -187,7 +187,7 @@ export function CustomersView({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
+        <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-sm">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
@@ -294,19 +294,19 @@ export function CustomersView({
       {/* Customer detail drawer */}
       {selectedCustomer && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white h-full border-l border-slate-200 flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <p className="text-xs text-slate-500">
+          <div className="w-full sm:max-w-md bg-white h-[100dvh] border-l border-slate-200 flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <p className="text-xs text-slate-500 truncate">
                   {CHANNEL_LABELS[selectedCustomer.preferredChannel]} · {selectedCustomer.city}
                 </p>
-                <h2 className="text-lg font-semibold text-slate-900">{selectedCustomer.name}</h2>
+                <h2 className="text-lg font-semibold text-slate-900 truncate">{selectedCustomer.name}</h2>
               </div>
-              <button type="button" onClick={() => setSelectedId(null)} className="p-2 text-slate-500">
+              <button type="button" onClick={() => setSelectedId(null)} className="p-2 text-slate-500 shrink-0">
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="border border-slate-200 rounded-lg p-3">
                   <p className="text-xs text-slate-500">Total dépensé</p>
@@ -403,12 +403,12 @@ export function CustomersView({
 
       {/* Modal Add/Edit */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSubmit}
-            className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
                 {editing ? 'Modifier client' : 'Nouveau client'}
               </h2>
@@ -420,7 +420,7 @@ export function CustomersView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-slate-700">Nom complet *</span>
                 <input
@@ -442,7 +442,7 @@ export function CustomersView({
                   className="w-full px-3 py-2 text-sm font-mono border border-slate-200 rounded-lg"
                 />
               </label>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Canal favori</span>
                   <select
@@ -467,7 +467,7 @@ export function CustomersView({
                   />
                 </label>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Ville</span>
                   <input
@@ -497,7 +497,7 @@ export function CustomersView({
                 />
               </label>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex justify-end gap-2">
+            <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex justify-end gap-2 shrink-0">
               <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 text-sm text-slate-600">
                 Annuler
               </button>

@@ -923,8 +923,8 @@ export function AssistantView({ state, onNotify }: AssistantViewProps) {
       </div>
 
       {/* Conversation Card */}
-      <div className="bg-white border border-slate-200 rounded-xl flex flex-col min-h-[420px] sm:min-h-[480px] overflow-hidden">
-        <div className="flex-1 p-5 sm:p-6 space-y-5 overflow-y-auto max-h-[60vh]">
+      <div className="bg-white border border-slate-200 rounded-xl flex flex-col min-h-[360px] sm:min-h-[480px] overflow-hidden">
+        <div className="flex-1 p-3.5 sm:p-6 space-y-4 sm:space-y-5 overflow-y-auto max-h-[55dvh] sm:max-h-[60dvh]">
           {messages.length === 0 ? (
             <div className="space-y-6 py-4">
               <div className="max-w-xl">

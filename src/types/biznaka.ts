@@ -4,6 +4,12 @@ export type SaleType = 'detail' | 'gros';
 
 export type AppTheme = 'emerald' | 'obsidian' | 'indigo' | 'terracotta';
 
+export type AppLanguage = 'fr' | 'mg';
+
+export type BusinessActivity = 'biens' | 'services' | 'mixte';
+
+export type ProductItemType = 'bien' | 'service';
+
 export type OrderStatus =
   | 'nouvelle'
   | 'confirmee'
@@ -51,6 +57,8 @@ export interface Product {
   id: string;
   sku: string;
   name: string;
+  itemType?: ProductItemType;
+  serviceDuration?: string;
   category: string;
   variant: string;
   costAr: number;
@@ -71,6 +79,7 @@ export interface Product {
 export interface OrderItem {
   productId: string;
   name: string;
+  itemType?: ProductItemType;
   sku: string;
   variant: string;
   qty: number;
@@ -246,6 +255,11 @@ export interface ShopSettings {
   defaultUsdRate: number;
   receiptFooter: string;
   theme?: AppTheme;
+  language?: AppLanguage;
+  businessActivity?: BusinessActivity;
+  autoBackupOnOpen?: boolean;
+  lastExportedAt?: string;
+  githubRepo?: string;
 }
 
 export interface BiznakaState {

@@ -21,8 +21,10 @@ export default defineConfig(() => {
           theme_color: '#0F4C3A',
           background_color: '#F6F7F8',
           display: 'standalone',
-          orientation: 'portrait-primary',
+          display_override: ['standalone', 'minimal-ui'],
+          orientation: 'any',
           lang: 'fr',
+          categories: ['business', 'finance', 'productivity'],
           start_url: '/',
           scope: '/',
           icons: [
@@ -48,6 +50,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          globIgnores: ['**/assets/aistudio/**', 'assets/aistudio/**', '**/dev-dist/**'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,

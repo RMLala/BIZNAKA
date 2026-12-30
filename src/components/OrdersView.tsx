@@ -185,6 +185,7 @@ export function OrdersView({
             {
               productId: first.id,
               name: first.name,
+              itemType: first.itemType || 'bien',
               sku: first.sku,
               variant: first.variant,
               qty: 1,
@@ -323,6 +324,7 @@ export function OrdersView({
       {
         productId: prod.id,
         name: prod.name,
+        itemType: prod.itemType || 'bien',
         sku: prod.sku,
         variant: prod.variant,
         qty: saleType === 'gros' ? prod.wholesaleMinQty || 5 : 1,
@@ -648,7 +650,7 @@ export function OrdersView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[180px] max-w-xs">
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -812,8 +814,8 @@ export function OrdersView({
             receiptOrder ? ' no-print' : ''
           }`}
         >
-          <div className="w-full max-w-lg bg-white h-full border-l border-slate-200 flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4 no-print">
+          <div className="w-full sm:max-w-lg bg-white h-[100dvh] border-l border-slate-200 flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3 shrink-0 no-print">
               <div>
                 <p className="text-xs font-mono text-slate-500 tabular-nums">
                   {selectedOrder.reference} · {SALE_TYPE_LABELS[selectedOrder.saleType || 'detail']} ·{' '}
@@ -1304,16 +1306,16 @@ export function OrdersView({
       {/* Create / Edit Order modal */}
       {newOrderOpen && (
         <div
-          className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]${
+          className={`fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]${
             receiptOrder ? ' no-print' : ''
           }`}
         >
           <form
             onSubmit={handleSaveOrder}
-            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
+            className="w-full max-w-2xl max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-slate-900">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <h2 className="text-base sm:text-lg font-semibold text-slate-900 truncate">
                 {editingOrder
                   ? `Modifier ${editingOrder.reference}`
                   : 'Nouvelle vente (directe ou réseau social)'}
@@ -1324,13 +1326,13 @@ export function OrdersView({
                   onSetNewOrderOpen(false);
                   setEditingOrder(null);
                 }}
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-6 space-y-5">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
               {/* Sale type switcher: Détail vs Gros */}
               <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
                 <button
@@ -1691,7 +1693,10 @@ export function OrdersView({
                   </button>
                 </div>
                 {items.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                  <div
+                    key={idx}
+                    className="grid grid-cols-12 gap-2 items-center p-2 sm:p-0 rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0"
+                  >
                     <select
                       value={item.productId}
                       onChange={(e) => {
@@ -1701,6 +1706,7 @@ export function OrdersView({
                         next[idx] = {
                           productId: prod.id,
                           name: prod.name,
+                          itemType: prod.itemType || 'bien',
                           sku: prod.sku,
                           variant: prod.variant,
                           qty: item.qty,
@@ -1712,11 +1718,11 @@ export function OrdersView({
                         };
                         setItems(next);
                       }}
-                      className="col-span-5 px-2.5 py-2 text-xs border border-slate-200 rounded-lg"
+                      className="col-span-12 sm:col-span-5 px-2.5 py-2 text-xs border border-slate-200 rounded-lg min-w-0"
                     >
                       {state.products.map((p) => (
                         <option key={p.id} value={p.id}>
-                          {p.name}
+                          {p.itemType === 'service' ? `[Service] ${p.name}` : p.name}
                         </option>
                       ))}
                     </select>
@@ -1725,18 +1731,20 @@ export function OrdersView({
                       min={1}
                       value={item.qty}
                       title="Quantité"
+                      aria-label="Quantité"
                       onChange={(e) => {
                         const next = [...items];
                         next[idx] = { ...item, qty: Math.max(1, Number(e.target.value) || 1) };
                         setItems(next);
                       }}
-                      className="col-span-2 px-2 py-2 text-xs font-mono text-center border border-slate-200 rounded-lg tabular-nums"
+                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs font-mono text-center border border-slate-200 rounded-lg tabular-nums"
                     />
                     <input
                       type="number"
                       min={0}
                       value={item.unitPriceAr}
                       title="Prix unitaire (Ar)"
+                      aria-label="Prix unitaire (Ar)"
                       onChange={(e) => {
                         const next = [...items];
                         next[idx] = {
@@ -1745,12 +1753,13 @@ export function OrdersView({
                         };
                         setItems(next);
                       }}
-                      className="col-span-4 px-2 py-2 text-xs font-mono text-right border border-slate-200 rounded-lg tabular-nums"
+                      className="col-span-7 sm:col-span-4 px-2 py-2 text-xs font-mono text-right border border-slate-200 rounded-lg tabular-nums"
                     />
                     <button
                       type="button"
                       onClick={() => setItems(items.filter((_, i) => i !== idx))}
-                      className="col-span-1 text-slate-400 hover:text-rose-600 flex justify-center"
+                      aria-label="Supprimer la ligne"
+                      className="col-span-2 sm:col-span-1 p-1.5 text-slate-400 hover:text-rose-600 flex justify-center"
                     >
                       <X className="w-4 h-4" />
                     </button>

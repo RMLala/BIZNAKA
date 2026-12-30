@@ -24,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AppLanguage,
   AppSection,
   BiznakaState,
   CashTransaction,
@@ -47,17 +48,27 @@ import type {
 } from './types/biznaka';
 import { INITIAL_STATE, MERCHANT_AVATAR_URL } from './data/seed';
 import { getOrderRemaining, getOrderTotal, getPurchaseUnitLandedCostAr } from './lib/format';
+import { I18nProvider, type TranslationKey, useI18n } from './lib/i18n';
 import { loadSecurityConfig } from './lib/security';
 import {
+  buildLightSnapshotForD1,
   ensureValidCloudToken,
   isLicenseSessionActive,
   isLicenseSessionExpired,
   loadLicenseSession,
   loadLocalState,
+  pushSnapshotToCloud,
+  runWithValidCloudToken,
   saveLicenseSession,
   saveLocalState,
   verifyCloudLicense,
 } from './lib/storage';
+import {
+  checkGitHubReleaseUpdate,
+  DEFAULT_GITHUB_REPO,
+  isNativeAndroidApp,
+  type AppUpdateCheckResult,
+} from './lib/updater';
 import { APP_NAME, APP_VERSION } from './lib/version';
 import { BiznakaLogo } from './components/BiznakaLogo';
 import { DashboardView, type DashboardJumpTarget } from './components/DashboardView';
@@ -73,6 +84,7 @@ import { AssistantView } from './components/AssistantView';
 import { LockScreen } from './components/LockScreen';
 import { LicenseGate } from './components/LicenseGate';
 import { PWAInstallButton } from './components/PWAInstallButton';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { OfflineIndicator } from './components/OfflineIndicator';
 
 const THEME_META_COLORS: Record<string, string> = {
@@ -82,24 +94,24 @@ const THEME_META_COLORS: Record<string, string> = {
   terracotta: '#7A3420',
 };
 
-const NAV_ITEMS: Array<{ id: AppSection; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
-  { id: 'orders', label: 'Commandes', icon: ShoppingBag },
-  { id: 'products', label: 'Catalogue & stock', icon: Package },
-  { id: 'customers', label: 'Clients', icon: Users },
-  { id: 'suppliers', label: 'Fournisseurs & Chine', icon: Globe },
-  { id: 'finance', label: 'Trésorerie & dettes', icon: Wallet },
-  { id: 'logistics', label: 'Livreurs & tournées', icon: Truck },
-  { id: 'assistant', label: 'Assistant IA', icon: Sparkles },
-  { id: 'settings', label: 'Paramètres & Cloud', icon: Settings },
-  { id: 'guide', label: 'Guide utilisateur', icon: BookOpen },
+const NAV_ITEMS: Array<{ id: AppSection; labelKey: TranslationKey; icon: typeof LayoutDashboard }> = [
+  { id: 'dashboard', labelKey: 'nav_dashboard', icon: LayoutDashboard },
+  { id: 'orders', labelKey: 'nav_orders', icon: ShoppingBag },
+  { id: 'products', labelKey: 'nav_products', icon: Package },
+  { id: 'customers', labelKey: 'nav_customers', icon: Users },
+  { id: 'suppliers', labelKey: 'nav_suppliers', icon: Globe },
+  { id: 'finance', labelKey: 'nav_finance', icon: Wallet },
+  { id: 'logistics', labelKey: 'nav_logistics', icon: Truck },
+  { id: 'assistant', labelKey: 'nav_assistant', icon: Sparkles },
+  { id: 'settings', labelKey: 'nav_settings', icon: Settings },
+  { id: 'guide', labelKey: 'nav_guide', icon: BookOpen },
 ];
 
-const MOBILE_PRIMARY_NAV: Array<{ id: AppSection; label: string; icon: typeof LayoutDashboard }> = [
-  { id: 'dashboard', label: 'Tableau', icon: LayoutDashboard },
-  { id: 'orders', label: 'Commandes', icon: ShoppingBag },
-  { id: 'products', label: 'Catalogue', icon: Package },
-  { id: 'finance', label: 'Tréso', icon: Wallet },
+const MOBILE_PRIMARY_NAV: Array<{ id: AppSection; labelKey: TranslationKey; icon: typeof LayoutDashboard }> = [
+  { id: 'dashboard', labelKey: 'nav_mobile_dashboard', icon: LayoutDashboard },
+  { id: 'orders', labelKey: 'nav_mobile_orders', icon: ShoppingBag },
+  { id: 'products', labelKey: 'nav_mobile_products', icon: Package },
+  { id: 'finance', labelKey: 'nav_mobile_finance', icon: Wallet },
 ];
 
 const MAX_UNDO_HISTORY = 15;
@@ -146,14 +158,82 @@ export default function App() {
   licenseSessionRef.current = licenseSession;
   const lastLicenseCheckRef = useRef(0);
   const licenseCheckInFlightRef = useRef(false);
+  const autoBackupAttemptedRef = useRef(false);
+  const [availableUpdate, setAvailableUpdate] = useState<AppUpdateCheckResult | null>(null);
+  const [updateBannerDismissed, setUpdateBannerDismissed] = useState(false);
 
   const licenseActive = isLicenseSessionActive(licenseSession);
   const licenseExpired = isLicenseSessionExpired(licenseSession);
   const effectiveReadOnly = readOnlyMode || !licenseActive;
+  const activeLang: AppLanguage = state.settings.language === 'mg' ? 'mg' : 'fr';
 
   useEffect(() => {
     saveLocalState(state);
   }, [state]);
+
+  useEffect(() => {
+    document.documentElement.lang = activeLang;
+  }, [activeLang]);
+
+  // Auto-backup light snapshot to Cloudflare D1 once on open when enabled
+  useEffect(() => {
+    if (autoBackupAttemptedRef.current) return;
+    if (state.settings.autoBackupOnOpen === false) return;
+    if (!licenseActive || licenseSession.cloudEnabled === false || !licenseSession.cloudToken) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+
+    const lastSyncMs = licenseSession.lastCloudSyncAt
+      ? new Date(licenseSession.lastCloudSyncAt).getTime()
+      : 0;
+    const updatedMs = new Date(state.updatedAt).getTime();
+    if (lastSyncMs && updatedMs <= lastSyncMs + 5000) {
+      autoBackupAttemptedRef.current = true;
+      return;
+    }
+
+    autoBackupAttemptedRef.current = true;
+    const snapshot = buildLightSnapshotForD1(state);
+    void runWithValidCloudToken(licenseSession, (tok) =>
+      pushSnapshotToCloud(snapshot, tok, licenseSession.revision),
+    )
+      .then(({ session: nextSess, result }) => {
+        if (result?.synced) {
+          const saved: LicenseSession = {
+            ...nextSess,
+            revision: result.revision ?? nextSess.revision,
+            lastCloudSyncAt: result.syncedAt || new Date().toISOString(),
+          };
+          saveLicenseSession(saved);
+          setLicenseSession(saved);
+          setToast({
+            message:
+              activeLang === 'mg'
+                ? 'Voatahiry ho azy tao amin’ny Cloudflare D1 ny angonao.'
+                : 'Sauvegarde automatique effectuée sur Cloudflare D1.',
+            canUndo: false,
+          });
+        }
+      })
+      .catch(() => {
+        // Silent fallback on transient network issues
+      });
+  }, [licenseActive, licenseSession, state, activeLang]);
+
+  // Check GitHub Releases once on open for Android APK updates (non-blocking)
+  useEffect(() => {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    if (!isNativeAndroidApp()) return;
+    const repo = state.settings.githubRepo || DEFAULT_GITHUB_REPO;
+    let cancelled = false;
+    void checkGitHubReleaseUpdate(repo).then((res) => {
+      if (!cancelled && res.ok && res.hasUpdate) {
+        setAvailableUpdate(res);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.settings.githubRepo]);
 
   const runLicenseVerification = useCallback(async (force = false) => {
     const current = licenseSessionRef.current;
@@ -381,8 +461,9 @@ export default function App() {
           ];
 
       const nextProducts = prev.products.map((p) => {
+        if (p.itemType === 'service') return p;
         const bought = order.items
-          .filter((item) => item.productId === p.id)
+          .filter((item) => item.productId === p.id && item.itemType !== 'service')
           .reduce((sum, item) => sum + item.qty, 0);
         return bought > 0 ? { ...p, stock: Math.max(0, p.stock - bought) } : p;
       });
@@ -424,16 +505,19 @@ export default function App() {
         const deltaByProduct = new Map<string, number>();
         if (oldOrder.status !== 'annulee') {
           for (const item of oldOrder.items) {
+            if (item.itemType === 'service') continue;
             deltaByProduct.set(item.productId, (deltaByProduct.get(item.productId) || 0) + item.qty);
           }
         }
         if (updated.status !== 'annulee') {
           for (const item of updated.items) {
+            if (item.itemType === 'service') continue;
             deltaByProduct.set(item.productId, (deltaByProduct.get(item.productId) || 0) - item.qty);
           }
         }
         if (deltaByProduct.size > 0) {
           nextProducts = prev.products.map((p) => {
+            if (p.itemType === 'service') return p;
             const delta = deltaByProduct.get(p.id);
             return delta ? { ...p, stock: Math.max(0, p.stock + delta) } : p;
           });
@@ -758,10 +842,30 @@ export default function App() {
     commitState((prev) => ({ ...prev, zones: prev.zones.filter((x) => x.id !== id) }));
   };
 
+  const handleChangeLanguage = (nextLang: AppLanguage) => {
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, language: nextLang },
+    }));
+  };
+
   const handleUpdateSettings = (settings: ShopSettings) => {
-    // Allow theme preference updates even in read-only mode
-    if (effectiveReadOnly && settings.theme !== state.settings.theme) {
-      setState((prev) => ({ ...prev, settings: { ...prev.settings, theme: settings.theme } }));
+    // Allow theme, language, and backup preference updates even in read-only mode
+    if (
+      effectiveReadOnly &&
+      (settings.theme !== state.settings.theme ||
+        settings.language !== state.settings.language ||
+        settings.lastExportedAt !== state.settings.lastExportedAt)
+    ) {
+      setState((prev) => ({
+        ...prev,
+        settings: {
+          ...prev.settings,
+          theme: settings.theme,
+          language: settings.language,
+          lastExportedAt: settings.lastExportedAt,
+        },
+      }));
       return;
     }
     commitState((prev) => ({ ...prev, settings, updatedAt: new Date().toISOString() }), false);
@@ -829,9 +933,21 @@ export default function App() {
   const activeNavMeta = NAV_ITEMS.find((n) => n.id === activeSection) || NAV_ITEMS[0];
   const isSecondaryActive = !MOBILE_PRIMARY_NAV.some((item) => item.id === activeSection);
 
+  const shouldWarnBackup = (() => {
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    const lastExportMs = state.settings.lastExportedAt
+      ? new Date(state.settings.lastExportedAt).getTime()
+      : 0;
+    const lastCloudMs = licenseSession.lastCloudSyncAt
+      ? new Date(licenseSession.lastCloudSyncAt).getTime()
+      : 0;
+    const lastAny = Math.max(lastExportMs || 0, lastCloudMs || 0);
+    return !lastAny || Date.now() - lastAny > sevenDaysMs;
+  })();
+
   if (isLocked) {
     return (
-      <>
+      <I18nProvider lang={activeLang} setLang={handleChangeLanguage}>
         <LockScreen
           config={securityConfig}
           shopName={state.settings.shopName}
@@ -841,14 +957,14 @@ export default function App() {
           onUnlock={() => setIsLocked(false)}
         />
         <OfflineIndicator />
-      </>
+      </I18nProvider>
     );
   }
 
   // Launch License Activation Gate (blocks full edit mode until active trial/license)
   if (!licenseActive && !readOnlyMode) {
     return (
-      <>
+      <I18nProvider lang={activeLang} setLang={handleChangeLanguage}>
         <LicenseGate
           session={licenseSession}
           shopName={state.settings.shopName}
@@ -856,23 +972,305 @@ export default function App() {
           onActivated={(next) => {
             setLicenseSession(next);
             setReadOnlyMode(false);
-            notify('Licence activée avec succès.');
+            notify(activeLang === 'mg' ? 'Navitrika soa aman-tsara ny licence.' : 'Licence activée avec succès.');
           }}
           onEnterReadOnly={() => {
             setReadOnlyMode(true);
-            notify('Mode consultation & sauvegarde activé (lecture seule).');
+            notify(
+              activeLang === 'mg'
+                ? 'Fijerena sy fitahirizana ihany no mandeha.'
+                : 'Mode consultation & sauvegarde activé (lecture seule).',
+            );
           }}
         />
         <OfflineIndicator />
-      </>
+      </I18nProvider>
     );
   }
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
+    <I18nProvider lang={activeLang} setLang={handleChangeLanguage}>
+      <AppShell
+        state={state}
+        activeSection={activeSection}
+        activeNavMeta={activeNavMeta}
+        isSecondaryActive={isSecondaryActive}
+        pendingOrdersCount={pendingOrdersCount}
+        ownerAvatar={ownerAvatar}
+        mobileMenuOpen={mobileMenuOpen}
+        setMobileMenuOpen={setMobileMenuOpen}
+        handleNavigate={handleNavigate}
+        handleDashboardJump={handleDashboardJump}
+        effectiveReadOnly={effectiveReadOnly}
+        undoStack={undoStack}
+        redoStack={redoStack}
+        handleUndo={handleUndo}
+        handleRedo={handleRedo}
+        securityConfig={securityConfig}
+        setSecurityConfig={setSecurityConfig}
+        setIsLocked={setIsLocked}
+        licenseSession={licenseSession}
+        licenseExpired={licenseExpired}
+        setReadOnlyMode={setReadOnlyMode}
+        blockReadOnly={blockReadOnly}
+        setNewOrderOpen={setNewOrderOpen}
+        ordersInitialFilter={ordersInitialFilter}
+        ordersInitialSaleType={ordersInitialSaleType}
+        productsLowStockInit={productsLowStockInit}
+        financeInitialTab={financeInitialTab}
+        financeInitialDirection={financeInitialDirection}
+        logisticsInitialTab={logisticsInitialTab}
+        suppliersInitialTab={suppliersInitialTab}
+        viewResetKey={viewResetKey}
+        prefillCustomer={prefillCustomer}
+        setPrefillCustomer={setPrefillCustomer}
+        selectedOrder={selectedOrder}
+        newOrderOpen={newOrderOpen}
+        openOrderInView={openOrderInView}
+        handleAddOrder={handleAddOrder}
+        handleUpdateOrder={handleUpdateOrder}
+        handleDeleteOrder={handleDeleteOrder}
+        handleSettleOrderPayment={handleSettleOrderPayment}
+        handleSettleCourierOrder={handleSettleCourierOrder}
+        handleAddCustomer={handleAddCustomer}
+        handleUpdateCustomer={handleUpdateCustomer}
+        handleDeleteCustomer={handleDeleteCustomer}
+        handleAddCourier={handleAddCourier}
+        handleUpdateCourier={handleUpdateCourier}
+        handleDeleteCourier={handleDeleteCourier}
+        handleAddProduct={handleAddProduct}
+        handleUpdateProduct={handleUpdateProduct}
+        handleDeleteProduct={handleDeleteProduct}
+        handleAddCategory={handleAddCategory}
+        handleUpdateCategory={handleUpdateCategory}
+        handleDeleteCategory={handleDeleteCategory}
+        handleAddSupplier={handleAddSupplier}
+        handleUpdateSupplier={handleUpdateSupplier}
+        handleDeleteSupplier={handleDeleteSupplier}
+        handleAddPurchase={handleAddPurchase}
+        handleUpdatePurchase={handleUpdatePurchase}
+        handleReceivePurchase={handleReceivePurchase}
+        handleDeletePurchase={handleDeletePurchase}
+        handleSettlePurchasePayment={handleSettlePurchasePayment}
+        handleAddTransaction={handleAddTransaction}
+        handleUpdateTransaction={handleUpdateTransaction}
+        handleDeleteTransaction={handleDeleteTransaction}
+        handleAddManualDebt={handleAddManualDebt}
+        handleUpdateManualDebt={handleUpdateManualDebt}
+        handleSettleManualDebt={handleSettleManualDebt}
+        handleDeleteManualDebt={handleDeleteManualDebt}
+        handleAddZone={handleAddZone}
+        handleUpdateZone={handleUpdateZone}
+        handleDeleteZone={handleDeleteZone}
+        handleUpdateSettings={handleUpdateSettings}
+        handleImportState={handleImportState}
+        handleLoadDemoData={handleLoadDemoData}
+        handleClearAllData={handleClearAllData}
+        handleLicenseSessionChange={handleLicenseSessionChange}
+        notify={notify}
+        toast={toast}
+        shouldWarnBackup={shouldWarnBackup}
+        availableUpdate={availableUpdate}
+        updateBannerDismissed={updateBannerDismissed}
+        setUpdateBannerDismissed={setUpdateBannerDismissed}
+        activeLang={activeLang}
+        onChangeLanguage={handleChangeLanguage}
+      />
+    </I18nProvider>
+  );
+}
+
+function AppShell(props: {
+  state: BiznakaState;
+  activeSection: AppSection;
+  activeNavMeta: { id: AppSection; labelKey: TranslationKey; icon: typeof LayoutDashboard };
+  isSecondaryActive: boolean;
+  pendingOrdersCount: number;
+  ownerAvatar: string;
+  mobileMenuOpen: boolean;
+  setMobileMenuOpen: (v: boolean) => void;
+  handleNavigate: (s: AppSection) => void;
+  handleDashboardJump: (t: DashboardJumpTarget) => void;
+  effectiveReadOnly: boolean;
+  undoStack: BiznakaState[];
+  redoStack: BiznakaState[];
+  handleUndo: () => void;
+  handleRedo: () => void;
+  securityConfig: SecurityConfig;
+  setSecurityConfig: (c: SecurityConfig) => void;
+  setIsLocked: (v: boolean) => void;
+  licenseSession: LicenseSession;
+  licenseExpired: boolean;
+  setReadOnlyMode: (v: boolean) => void;
+  blockReadOnly: () => void;
+  setNewOrderOpen: (v: boolean) => void;
+  ordersInitialFilter: OrderStatus | 'toutes' | 'actives';
+  ordersInitialSaleType: SaleType | 'tous';
+  productsLowStockInit: boolean;
+  financeInitialTab: 'journal' | 'creances' | 'dettes';
+  financeInitialDirection: TreasuryDirection | 'tous';
+  logisticsInitialTab: 'livreurs' | 'paiements' | 'livraisons';
+  suppliersInitialTab: 'achats' | 'fournisseurs';
+  viewResetKey: number;
+  prefillCustomer: {
+    name: string;
+    phone: string;
+    city: string;
+    district: string;
+    channel: SocialChannel;
+  } | null;
+  setPrefillCustomer: (v: {
+    name: string;
+    phone: string;
+    city: string;
+    district: string;
+    channel: SocialChannel;
+  } | null) => void;
+  selectedOrder: Order | null;
+  newOrderOpen: boolean;
+  openOrderInView: (o: Order | null) => void;
+  handleAddOrder: (o: Order) => void;
+  handleUpdateOrder: (o: Order) => void;
+  handleDeleteOrder: (id: string) => void;
+  handleSettleOrderPayment: (id: string, amountAr: number, wallet: PaymentMethod, ref: string) => void;
+  handleSettleCourierOrder: (id: string) => void;
+  handleAddCustomer: (c: Customer) => void;
+  handleUpdateCustomer: (c: Customer) => void;
+  handleDeleteCustomer: (id: string) => void;
+  handleAddCourier: (c: Courier) => void;
+  handleUpdateCourier: (c: Courier) => void;
+  handleDeleteCourier: (id: string) => void;
+  handleAddProduct: (p: Product) => void;
+  handleUpdateProduct: (p: Product) => void;
+  handleDeleteProduct: (id: string) => void;
+  handleAddCategory: (c: ProductCategory) => void;
+  handleUpdateCategory: (c: ProductCategory) => void;
+  handleDeleteCategory: (id: string) => void;
+  handleAddSupplier: (s: Supplier) => void;
+  handleUpdateSupplier: (s: Supplier) => void;
+  handleDeleteSupplier: (id: string) => void;
+  handleAddPurchase: (po: PurchaseOrder) => void;
+  handleUpdatePurchase: (po: PurchaseOrder) => void;
+  handleReceivePurchase: (poId: string) => void;
+  handleDeletePurchase: (id: string) => void;
+  handleSettlePurchasePayment: (poId: string, amountAr: number, wallet: PaymentMethod, ref: string) => void;
+  handleAddTransaction: (tx: CashTransaction) => void;
+  handleUpdateTransaction: (tx: CashTransaction) => void;
+  handleDeleteTransaction: (id: string) => void;
+  handleAddManualDebt: (d: ManualDebt) => void;
+  handleUpdateManualDebt: (d: ManualDebt) => void;
+  handleSettleManualDebt: (debtId: string, amountAr: number, wallet: PaymentMethod) => void;
+  handleDeleteManualDebt: (id: string) => void;
+  handleAddZone: (z: DeliveryZone) => void;
+  handleUpdateZone: (z: DeliveryZone) => void;
+  handleDeleteZone: (id: string) => void;
+  handleUpdateSettings: (s: ShopSettings) => void;
+  handleImportState: (s: BiznakaState) => void;
+  handleLoadDemoData: () => void;
+  handleClearAllData: (opts: { resetCatalogConfig: boolean }) => void;
+  handleLicenseSessionChange: (s: LicenseSession) => void;
+  notify: (msg: string, canUndo?: boolean) => void;
+  toast: { message: string; canUndo?: boolean } | null;
+  shouldWarnBackup: boolean;
+  availableUpdate: AppUpdateCheckResult | null;
+  updateBannerDismissed: boolean;
+  setUpdateBannerDismissed: (v: boolean) => void;
+  activeLang: AppLanguage;
+  onChangeLanguage: (lang: AppLanguage) => void;
+}) {
+  const { t } = useI18n();
+  const {
+    state,
+    activeSection,
+    activeNavMeta,
+    isSecondaryActive,
+    pendingOrdersCount,
+    ownerAvatar,
+    mobileMenuOpen,
+    setMobileMenuOpen,
+    handleNavigate,
+    handleDashboardJump,
+    effectiveReadOnly,
+    undoStack,
+    redoStack,
+    handleUndo,
+    handleRedo,
+    securityConfig,
+    setSecurityConfig,
+    setIsLocked,
+    licenseSession,
+    licenseExpired,
+    setReadOnlyMode,
+    blockReadOnly,
+    setNewOrderOpen,
+    ordersInitialFilter,
+    ordersInitialSaleType,
+    productsLowStockInit,
+    financeInitialTab,
+    financeInitialDirection,
+    logisticsInitialTab,
+    suppliersInitialTab,
+    viewResetKey,
+    prefillCustomer,
+    setPrefillCustomer,
+    selectedOrder,
+    newOrderOpen,
+    openOrderInView,
+    handleAddOrder,
+    handleUpdateOrder,
+    handleDeleteOrder,
+    handleSettleOrderPayment,
+    handleSettleCourierOrder,
+    handleAddCustomer,
+    handleUpdateCustomer,
+    handleDeleteCustomer,
+    handleAddCourier,
+    handleUpdateCourier,
+    handleDeleteCourier,
+    handleAddProduct,
+    handleUpdateProduct,
+    handleDeleteProduct,
+    handleAddCategory,
+    handleUpdateCategory,
+    handleDeleteCategory,
+    handleAddSupplier,
+    handleUpdateSupplier,
+    handleDeleteSupplier,
+    handleAddPurchase,
+    handleUpdatePurchase,
+    handleReceivePurchase,
+    handleDeletePurchase,
+    handleSettlePurchasePayment,
+    handleAddTransaction,
+    handleUpdateTransaction,
+    handleDeleteTransaction,
+    handleAddManualDebt,
+    handleUpdateManualDebt,
+    handleSettleManualDebt,
+    handleDeleteManualDebt,
+    handleAddZone,
+    handleUpdateZone,
+    handleDeleteZone,
+    handleUpdateSettings,
+    handleImportState,
+    handleLoadDemoData,
+    handleClearAllData,
+    handleLicenseSessionChange,
+    notify,
+    toast,
+    shouldWarnBackup,
+    availableUpdate,
+    updateBannerDismissed,
+    setUpdateBannerDismissed,
+    activeLang,
+    onChangeLanguage,
+  } = props;
+
+  return (
+    <div className="min-h-[100dvh] w-full overflow-x-clip bg-[var(--bg-canvas)] text-[var(--text-primary)] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-white border-r border-slate-200 sticky top-0 h-screen no-print">
-        <div className="h-16 px-6 flex items-center border-b border-slate-100">
+      <aside className="hidden lg:flex lg:flex-col w-60 xl:w-64 shrink-0 bg-white border-r border-slate-200 sticky top-0 h-[100dvh] no-print">
+        <div className="h-16 px-5 xl:px-6 flex items-center border-b border-slate-100">
           <button
             type="button"
             onClick={() => handleNavigate('dashboard')}
@@ -899,7 +1297,7 @@ export default function App() {
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span className="truncate">{item.label}</span>
+                  <span className="truncate">{t(item.labelKey)}</span>
                 </span>
                 {item.id === 'orders' && pendingOrdersCount > 0 && (
                   <span className="text-xs font-mono text-[#0F4C3A] tabular-nums">
@@ -912,7 +1310,6 @@ export default function App() {
         </nav>
 
         <div className="p-4 border-t border-slate-100 space-y-3">
-          <PWAInstallButton className="w-full" />
           <button
             type="button"
             onClick={() => handleNavigate('settings')}
@@ -939,8 +1336,8 @@ export default function App() {
       {/* Mobile navigation drawer ("Plus") */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex bg-slate-950/40 backdrop-blur-[1px] no-print">
-          <div className="w-72 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col">
-            <div className="h-16 px-5 flex items-center justify-between border-b border-slate-100">
+          <div className="w-72 max-w-[85vw] bg-white h-full border-r border-slate-200 flex flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
+            <div className="h-14 sm:h-16 px-4 sm:px-5 flex items-center justify-between border-b border-slate-100 shrink-0">
               <BiznakaLogo size="sm" />
               <button
                 type="button"
@@ -968,7 +1365,7 @@ export default function App() {
                   >
                     <span className="flex items-center gap-3">
                       <Icon className="w-4 h-4 shrink-0" />
-                      {item.label}
+                      {t(item.labelKey)}
                     </span>
                     {item.id === 'orders' && pendingOrdersCount > 0 && (
                       <span className="text-xs font-mono text-[#0F4C3A] tabular-nums">
@@ -979,6 +1376,9 @@ export default function App() {
                 );
               })}
             </nav>
+            <div className="p-3 border-t border-slate-100 shrink-0">
+              <PWAInstallButton className="w-full" />
+            </div>
           </div>
           <div className="flex-1" onClick={() => setMobileMenuOpen(false)} />
         </div>
@@ -986,60 +1386,84 @@ export default function App() {
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-14 lg:h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-3 sticky top-0 z-30 no-print">
-          <div className="flex items-center gap-3 min-w-0">
+        <header className="min-h-[3.5rem] lg:min-h-[4rem] pt-[env(safe-area-inset-top)] bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 no-print">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:bg-slate-100"
+              className="lg:hidden p-2 -ml-1.5 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0"
               aria-label="Ouvrir le menu"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-400">{APP_NAME}</span>
+              <span className="hidden sm:inline text-slate-400 whitespace-nowrap">{APP_NAME}</span>
               <span className="hidden sm:inline text-slate-300">/</span>
-              <span className="font-medium text-slate-900 truncate">{activeNavMeta.label}</span>
+              <span className="font-medium text-slate-900 truncate">{t(activeNavMeta.labelKey)}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {!effectiveReadOnly && (undoStack.length > 0 || redoStack.length > 0) && (
-              <div className="flex items-center gap-1 border-r border-slate-200 pr-2 sm:pr-3">
+              <div className="flex items-center gap-0.5 sm:gap-1 border-r border-slate-200 pr-1.5 sm:pr-2.5">
                 <button
                   type="button"
                   disabled={undoStack.length === 0}
                   onClick={handleUndo}
-                  title="Annuler la dernière modification"
-                  aria-label="Annuler la dernière modification"
-                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F4C3A] disabled:opacity-35 transition-colors"
+                  title={t('action_undo')}
+                  aria-label={t('action_undo')}
+                  className="inline-flex items-center gap-1 p-1.5 sm:px-2 sm:py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F4C3A] disabled:opacity-35 transition-colors"
                 >
                   <Undo2 className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Annuler</span>
+                  <span className="hidden md:inline">{t('action_undo')}</span>
                 </button>
                 <button
                   type="button"
                   disabled={redoStack.length === 0}
                   onClick={handleRedo}
-                  title="Rétablir la modification annulée"
-                  aria-label="Rétablir la modification annulée"
-                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F4C3A] disabled:opacity-35 transition-colors"
+                  title={t('action_redo')}
+                  aria-label={t('action_redo')}
+                  className="inline-flex items-center gap-1 p-1.5 sm:px-2 sm:py-1.5 rounded-lg text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-[#0F4C3A] disabled:opacity-35 transition-colors"
                 >
                   <Redo2 className="w-3.5 h-3.5" />
-                  <span className="hidden md:inline">Rétablir</span>
+                  <span className="hidden md:inline">{t('action_redo')}</span>
                 </button>
               </div>
             )}
-            <span className="hidden md:inline text-xs text-slate-500 whitespace-nowrap">
+            <div
+              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0"
+              role="group"
+              aria-label={t('lang_label')}
+            >
+              <button
+                type="button"
+                onClick={() => onChangeLanguage('fr')}
+                className={`px-1.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  activeLang === 'fr' ? 'bg-white text-[#0F4C3A] shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                FR
+              </button>
+              <button
+                type="button"
+                onClick={() => onChangeLanguage('mg')}
+                className={`px-1.5 py-1 rounded-md text-[10px] font-bold transition-colors ${
+                  activeLang === 'mg' ? 'bg-white text-[#0F4C3A] shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                MG
+              </button>
+            </div>
+            <span className="hidden xl:inline text-xs text-slate-500 whitespace-nowrap">
               {state.settings.city} · MGA (Ar)
             </span>
-            <PWAInstallButton compact className="lg:hidden" />
+            <PWAInstallButton responsive />
             {securityConfig.pinHash && (
               <button
                 type="button"
                 onClick={() => setIsLocked(true)}
-                title="Verrouiller l’application"
-                aria-label="Verrouiller l’application"
+                title={t('action_lock')}
+                aria-label={t('action_lock')}
                 className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-[#0F4C3A] transition-colors"
               >
                 <Lock className="w-4 h-4" />
@@ -1048,12 +1472,39 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleNavigate('guide')}
-              className="text-xs font-medium text-[#0F4C3A] hover:underline whitespace-nowrap shrink-0"
+              className="hidden sm:inline text-xs font-medium text-[#0F4C3A] hover:underline whitespace-nowrap shrink-0"
             >
-              Guide
+              {t('action_guide')}
             </button>
           </div>
         </header>
+
+        {/* Android APK Update Banner (GitHub Releases) */}
+        {availableUpdate?.hasUpdate && !updateBannerDismissed && (
+          <div className="bg-[var(--accent)] text-white px-4 sm:px-8 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs no-print">
+            <p className="leading-snug">
+              <strong>{t('update_banner_android')}</strong> v{availableUpdate.latestVersion} (actuelle v{APP_VERSION})
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={availableUpdate.apkDownloadUrl || availableUpdate.releaseUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1 rounded-md bg-white text-[#0F4C3A] font-semibold hover:bg-slate-100 whitespace-nowrap"
+              >
+                {t('update_download_apk')}
+              </a>
+              <button
+                type="button"
+                onClick={() => setUpdateBannerDismissed(true)}
+                className="p-1 rounded hover:bg-white/20"
+                aria-label={t('action_close')}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Read-only expired / unactivated banner */}
         {effectiveReadOnly && (
@@ -1063,12 +1514,12 @@ export default function App() {
               <p className="leading-snug">
                 <strong>
                   {licenseSession.revoked
-                    ? 'Licence révoquée'
+                    ? t('readonly_revoked')
                     : licenseExpired
-                      ? 'Licence expirée'
-                      : 'Licence non activée'}
+                      ? t('readonly_expired')
+                      : t('readonly_inactive')}
                 </strong>{' '}
-                — Mode consultation & sauvegarde uniquement (exports CSV et JSON autorisés).
+                — {t('readonly_desc')}
               </p>
             </div>
             <button
@@ -1076,12 +1527,18 @@ export default function App() {
               onClick={() => setReadOnlyMode(false)}
               className="px-3 py-1.5 bg-amber-600 text-white font-medium rounded-lg hover:bg-amber-700 whitespace-nowrap shrink-0"
             >
-              Activer une licence
+              {t('readonly_cta')}
             </button>
           </div>
         )}
 
-        <main className="flex-1 w-full max-w-[1340px] mx-auto px-4 sm:px-8 py-4 sm:py-8 pb-20 lg:pb-8">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-8 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-8 min-w-0">
+          {activeSection === 'dashboard' && (
+            <PWAInstallBanner
+              showBackupWarning={shouldWarnBackup}
+              onOpenSettings={() => handleNavigate('settings')}
+            />
+          )}
           {activeSection === 'dashboard' && (
             <DashboardView
               state={state}
@@ -1091,7 +1548,7 @@ export default function App() {
                   blockReadOnly();
                   return;
                 }
-                setActiveSection('orders');
+                handleNavigate('orders');
                 setNewOrderOpen(true);
               }}
               onSelectOrder={openOrderInView}
@@ -1152,7 +1609,7 @@ export default function App() {
                   district: c.district,
                   channel: c.preferredChannel,
                 });
-                setActiveSection('orders');
+                handleNavigate('orders');
                 setNewOrderOpen(true);
               }}
               onNotify={notify}
@@ -1234,7 +1691,7 @@ export default function App() {
       {/* Fixed Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Navigation principale"
-        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white border-t border-slate-200 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-0.5 no-print"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-white border-t border-slate-200 px-1 pt-1 pb-[max(0.35rem,env(safe-area-inset-bottom))] grid grid-cols-5 gap-0.5 no-print"
       >
         {MOBILE_PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
@@ -1244,14 +1701,14 @@ export default function App() {
               key={item.id}
               type="button"
               onClick={() => handleNavigate(item.id)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] py-1 rounded-lg text-[10px] font-medium transition-colors ${
                 isActive ? 'text-[#0F4C3A] bg-[#ECF4F1]/70' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <Icon className="w-[18px] h-[18px]" />
-              <span className="truncate max-w-full px-1">{item.label}</span>
+              <span className="truncate max-w-full px-0.5">{t(item.labelKey)}</span>
               {item.id === 'orders' && pendingOrdersCount > 0 && (
-                <span className="absolute top-0.5 right-2.5 min-w-[15px] h-3.5 px-1 rounded-full bg-[#0F4C3A] text-white text-[9px] font-mono flex items-center justify-center">
+                <span className="absolute top-0.5 right-2 min-w-[15px] h-3.5 px-1 rounded-full bg-[#0F4C3A] text-white text-[9px] font-mono flex items-center justify-center">
                   {pendingOrdersCount}
                 </span>
               )}
@@ -1261,14 +1718,14 @@ export default function App() {
         <button
           type="button"
           onClick={() => setMobileMenuOpen(true)}
-          className={`flex flex-col items-center justify-center gap-0.5 py-1 rounded-lg text-[10px] font-medium transition-colors ${
+          className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] py-1 rounded-lg text-[10px] font-medium transition-colors ${
             isSecondaryActive || mobileMenuOpen
               ? 'text-[#0F4C3A] bg-[#ECF4F1]/70'
               : 'text-slate-500 hover:text-slate-800'
           }`}
         >
           <MoreHorizontal className="w-[18px] h-[18px]" />
-          <span>Plus</span>
+          <span>{t('nav_mobile_more')}</span>
         </button>
       </nav>
 
@@ -1277,7 +1734,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-lg shadow-lg sm:max-w-sm flex items-center justify-between gap-3 no-print"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 sm:left-auto sm:right-5 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-3 rounded-lg shadow-lg sm:max-w-sm flex items-center justify-between gap-3 no-print"
         >
           <span className="leading-snug">{toast.message}</span>
           {toast.canUndo && undoStack.length > 0 && !effectiveReadOnly && (
@@ -1287,7 +1744,7 @@ export default function App() {
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/15 hover:bg-white/25 text-white font-semibold shrink-0 whitespace-nowrap"
             >
               <Undo2 className="w-3 h-3" />
-              Annuler
+              {t('action_undo')}
             </button>
           )}
         </div>

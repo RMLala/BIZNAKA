@@ -350,7 +350,7 @@ export function LogisticsView({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-100 text-xs">
                   <div>
                     <span className="text-slate-500">En cours / Livrées</span>
                     <p className="font-mono font-semibold text-slate-900 tabular-nums mt-0.5">
@@ -443,7 +443,7 @@ export function LogisticsView({
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-base font-semibold text-slate-900">
                 Paiements à solder ({displayedPendingPayments.length})
               </h2>
@@ -605,8 +605,8 @@ export function LogisticsView({
 
       {tab === 'tarifs' && (
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
-            <div>
+          <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-base font-semibold text-slate-900">
                 Barème livraison Antananarivo & provinces
               </h2>
@@ -617,7 +617,7 @@ export function LogisticsView({
             <button
               type="button"
               onClick={openNewZone}
-              className="px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] whitespace-nowrap"
+              className="px-3 py-1.5 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] whitespace-nowrap shrink-0"
             >
               + Ajouter zone
             </button>
@@ -626,7 +626,7 @@ export function LogisticsView({
             {state.zones.map((z) => (
               <div
                 key={z.id}
-                className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
+                className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-sm"
               >
                 <div>
                   <p className="font-medium text-slate-900">{z.label}</p>
@@ -663,12 +663,12 @@ export function LogisticsView({
 
       {/* Courier modal */}
       {courierModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSaveCourier}
-            className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
                 {editingCourier ? 'Modifier livreur' : 'Nouveau livreur'}
               </h2>
@@ -676,7 +676,7 @@ export function LogisticsView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-slate-700">Nom / Coopérative *</span>
                 <input
@@ -755,12 +755,12 @@ export function LogisticsView({
 
       {/* Zone modal */}
       {zoneModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSaveZone}
-            className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
                 {editingZone ? 'Modifier zone' : 'Nouvelle zone'}
               </h2>
@@ -768,7 +768,7 @@ export function LogisticsView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-slate-700">Intitulé de la zone *</span>
                 <input
@@ -779,7 +779,7 @@ export function LogisticsView({
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                 />
               </label>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Groupe</span>
                   <select

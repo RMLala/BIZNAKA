@@ -462,7 +462,7 @@ export function FinanceView({
       </div>
 
       {/* Wallets strip */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 sm:gap-3">
         {WALLETS.map((w) => (
           <button
             key={w}
@@ -471,13 +471,13 @@ export function FinanceView({
               setTab('journal');
               setWalletFilter(walletFilter === w ? 'tous' : w);
             }}
-            className={`bg-white border rounded-xl p-4 text-left transition-colors ${
+            className={`bg-white border rounded-xl p-3.5 sm:p-4 text-left transition-colors min-w-0 ${
               walletFilter === w ? 'border-[#0F4C3A]' : 'border-slate-200 hover:border-slate-300'
             }`}
           >
             <p className="text-xs text-slate-500 truncate">{PAYMENT_METHOD_LABELS[w]}</p>
             <p
-              className={`mt-1.5 text-sm font-bold font-mono tabular-nums ${
+              className={`mt-1.5 text-sm font-bold font-mono tabular-nums break-words ${
                 walletBalances[w] >= 0 ? 'text-slate-900' : 'text-rose-700'
               }`}
             >
@@ -489,7 +489,7 @@ export function FinanceView({
 
       {/* Sub-navigation */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start">
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full self-start">
           <button
             type="button"
             onClick={() => setTab('journal')}
@@ -543,7 +543,7 @@ export function FinanceView({
       {tab === 'journal' && (
         <div className="space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 flex-wrap">
-            <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-sm">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -897,12 +897,12 @@ export function FinanceView({
 
       {/* Transaction modal */}
       {txModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSaveTx}
-            className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
                 {editingTx ? 'Modifier mouvement' : txDirection === 'in' ? 'Nouvelle entrée' : 'Nouvelle dépense'}
               </h2>
@@ -914,7 +914,7 @@ export function FinanceView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
                 <button
                   type="button"
@@ -1008,7 +1008,7 @@ export function FinanceView({
                 />
               </label>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
+            <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2 shrink-0">
               {editingTx ? (
                 <button
                   type="button"
@@ -1046,12 +1046,12 @@ export function FinanceView({
 
       {/* Manual debt/receivable modal (create + edit) */}
       {debtModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSaveDebt}
-            className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
                 {editingDebt
                   ? debtKind === 'creance'
@@ -1072,7 +1072,7 @@ export function FinanceView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-slate-700">Nom / Société *</span>
                 <input
@@ -1093,7 +1093,7 @@ export function FinanceView({
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                 />
               </label>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Total (Ar) *</span>
                   <input
@@ -1144,7 +1144,7 @@ export function FinanceView({
                 />
               </label>
             </div>
-            <div className="px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex justify-end gap-2">
+            <div className="px-4 sm:px-6 py-4 border-t border-slate-200 bg-slate-50/70 flex justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1168,12 +1168,12 @@ export function FinanceView({
 
       {/* Settle payment modal */}
       {settleTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleConfirmSettle}
-            className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">Enregistrer un règlement</h2>
               <button
                 type="button"
@@ -1183,7 +1183,7 @@ export function FinanceView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <p className="text-sm text-slate-700">{settleTarget.title}</p>
               <p className="text-xs text-slate-500 tabular-nums">
                 Solde restant : <span className="font-mono font-semibold text-slate-900">{formatAr(settleTarget.remaining)}</span>

@@ -25,6 +25,7 @@ import {
 } from '../lib/format';
 import { DEFAULT_PERIOD, matchesPeriod } from '../lib/period';
 import { PeriodFilter } from './PeriodFilter';
+import { useI18n } from '../lib/i18n';
 
 interface SuppliersViewProps {
   state: BiznakaState;
@@ -51,6 +52,7 @@ export function SuppliersView({
   onDeletePurchase,
   onNotify,
 }: SuppliersViewProps) {
+  const { t } = useI18n();
   const [tab, setTab] = useState<'achats' | 'fournisseurs'>(initialTab);
   const [search, setSearch] = useState('');
   const [originFilter, setOriginFilter] = useState<'tous' | 'madagascar' | 'chine' | 'autre_import'>('tous');
@@ -91,8 +93,18 @@ export function SuppliersView({
     return d.toISOString().slice(0, 10);
   });
   const [poNote, setPoNote] = useState('');
+  const physicalProducts = useMemo(
+    () => state.products.filter((p) => p.itemType !== 'service'),
+    [state.products],
+  );
+  const selectedPoSupplier = useMemo(
+    () => state.suppliers.find((s) => s.id === poSupplierId),
+    [state.suppliers, poSupplierId],
+  );
+  const isLocalPo = selectedPoSupplier?.origin === 'madagascar';
+
   const [poItems, setPoItems] = useState<PurchaseItem[]>(() => {
-    const p = state.products[0];
+    const p = state.products.find((x) => x.itemType !== 'service') || state.products[0];
     return p ? [{ productId: p.id, name: p.name, qty: 10, unitCostForeign: 65 }] : [];
   });
   const [quickSupOpen, setQuickSupOpen] = useState(false);
@@ -138,10 +150,17 @@ export function SuppliersView({
     );
     const totalInTransitAr = inTransit.reduce((s, p) => s + getPurchaseLandedTotalAr(p), 0);
     const chinaSuppliers = state.suppliers.filter((s) => s.origin === 'chine').length;
+    const localSuppliers = state.suppliers.filter((s) => s.origin === 'madagascar').length;
     const unpaidSuppliers = scoped
       .filter((p) => p.status !== 'annule')
       .reduce((s, p) => s + Math.max(0, getPurchaseLandedTotalAr(p) - p.amountPaidAr), 0);
-    return { inTransitCount: inTransit.length, totalInTransitAr, chinaSuppliers, unpaidSuppliers };
+    return {
+      inTransitCount: inTransit.length,
+      totalInTransitAr,
+      chinaSuppliers,
+      localSuppliers,
+      unpaidSuppliers,
+    };
   }, [state.purchases, state.suppliers, period]);
 
   const openNewSupplier = () => {
@@ -233,6 +252,7 @@ export function SuppliersView({
       );
       setPoShipping(first.origin === 'madagascar' ? 15000 : 250000);
       setPoCustoms(first.origin === 'madagascar' ? 0 : 90000);
+      setPoCargo(first.origin === 'madagascar' ? 'Retrait atelier / livraison locale' : 'MadaCargo Aérien');
     }
     setPoStatus('commande');
     setPoOrderDate(new Date().toISOString().slice(0, 10));
@@ -241,10 +261,21 @@ export function SuppliersView({
     setPoTracking('');
     setPoNote('');
     const d = new Date();
-    d.setDate(d.getDate() + 14);
+    d.setDate(d.getDate() + (first?.origin === 'madagascar' ? 3 : 14));
     setPoEta(d.toISOString().slice(0, 10));
-    const p = state.products[0];
-    setPoItems(p ? [{ productId: p.id, name: p.name, qty: 10, unitCostForeign: 65 }] : []);
+    const p = physicalProducts[0];
+    setPoItems(
+      p
+        ? [
+            {
+              productId: p.id,
+              name: p.name,
+              qty: 10,
+              unitCostForeign: first?.currency === 'MGA' ? p.costAr || 25000 : 65,
+            },
+          ]
+        : [],
+    );
     setPoModal(true);
   };
 
@@ -338,10 +369,10 @@ export function SuppliersView({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Fournisseurs & import Chine
+            {t('nav_suppliers')}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Gérez vos fournisseurs locaux et chinois, les frais de cargo/douane et le coût de revient unitaire réel en Ariary.
+            Gérez vos fournisseurs locaux (Madagascar) et vos imports Chine, les frais de transport/douane et le coût de revient unitaire réel en Ariary.
           </p>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -384,13 +415,13 @@ export function SuppliersView({
           type="button"
           onClick={() => {
             setTab('fournisseurs');
-            setOriginFilter('chine');
+            setOriginFilter('tous');
           }}
           className="bg-white p-3.5 sm:p-5 text-left hover:bg-slate-50 transition-colors"
         >
-          <p className="text-[11px] sm:text-xs text-slate-500">Fournisseurs Chine</p>
+          <p className="text-[11px] sm:text-xs text-slate-500">Fournisseurs (MG / Chine)</p>
           <p className="mt-1 sm:mt-1.5 text-base sm:text-2xl font-bold font-mono text-[#0F4C3A] tabular-nums">
-            {stats.chinaSuppliers}
+            {stats.localSuppliers} / {stats.chinaSuppliers}
           </p>
           <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-slate-500 tabular-nums">
             1 ¥ = {state.settings.defaultCnyRate} Ar
@@ -672,12 +703,12 @@ export function SuppliersView({
 
       {/* Supplier modal */}
       {supplierModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSaveSupplier}
-            className="w-full max-w-lg bg-white rounded-xl border border-slate-200 overflow-hidden"
+            className="w-full max-w-lg max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">
                 {editingSupplier ? 'Modifier fournisseur' : 'Nouveau fournisseur'}
               </h2>
@@ -689,7 +720,7 @@ export function SuppliersView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <label className="block space-y-1">
                 <span className="text-xs font-medium text-slate-700">Nom / Usine *</span>
                 <input
@@ -700,7 +731,7 @@ export function SuppliersView({
                   className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
                 />
               </label>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Origine</span>
                   <select
@@ -817,13 +848,13 @@ export function SuppliersView({
 
       {/* Purchase Order / Import China modal (create + edit) */}
       {poModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSavePo}
-            className="w-full max-w-2xl max-h-[90vh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
+            className="w-full max-w-2xl max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
+              <h2 className="text-base font-semibold text-slate-900 truncate">
                 {editingPo
                   ? `Modifier arrivage ${editingPo.reference}`
                   : 'Nouvel arrivage / commande fournisseur'}
@@ -834,12 +865,12 @@ export function SuppliersView({
                   setPoModal(false);
                   setEditingPo(null);
                 }}
-                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Date commande</span>
@@ -891,6 +922,12 @@ export function SuppliersView({
                               ? state.settings.defaultUsdRate
                               : 1,
                         );
+                        if (s.origin === 'madagascar') {
+                          setPoCustoms(0);
+                          setPoCargo('Retrait atelier / livraison locale');
+                        } else if (poCargo === 'Retrait atelier / livraison locale') {
+                          setPoCargo('MadaCargo Aérien');
+                        }
                       }
                     }}
                     className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg"
@@ -1026,15 +1063,20 @@ export function SuppliersView({
 
               <div className="border-t border-slate-100 pt-3 space-y-2">
                 <div className="flex justify-between items-center">
-                  <span className="text-xs font-semibold text-slate-700">Articles commandés</span>
+                  <span className="text-xs font-semibold text-slate-700">Articles physiques commandés</span>
                   <button
                     type="button"
                     onClick={() => {
-                      const p = state.products[0];
+                      const p = physicalProducts[0];
                       if (!p) return;
                       setPoItems([
                         ...poItems,
-                        { productId: p.id, name: p.name, qty: 10, unitCostForeign: 50 },
+                        {
+                          productId: p.id,
+                          name: p.name,
+                          qty: 10,
+                          unitCostForeign: poCurrency === 'MGA' ? p.costAr || 25000 : 50,
+                        },
                       ]);
                     }}
                     className="text-xs font-medium text-[#0F4C3A] hover:underline"
@@ -1043,19 +1085,22 @@ export function SuppliersView({
                   </button>
                 </div>
                 {poItems.map((item, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center">
+                  <div
+                    key={idx}
+                    className="grid grid-cols-12 gap-2 items-center p-2 sm:p-0 rounded-lg sm:rounded-none bg-slate-50/70 sm:bg-transparent border border-slate-100 sm:border-0"
+                  >
                     <select
                       value={item.productId}
                       onChange={(e) => {
-                        const prod = state.products.find((p) => p.id === e.target.value);
+                        const prod = physicalProducts.find((p) => p.id === e.target.value);
                         if (!prod) return;
                         const next = [...poItems];
                         next[idx] = { ...item, productId: prod.id, name: prod.name };
                         setPoItems(next);
                       }}
-                      className="col-span-6 px-2.5 py-2 text-xs border border-slate-200 rounded-lg"
+                      className="col-span-12 sm:col-span-6 px-2.5 py-2 text-xs border border-slate-200 rounded-lg min-w-0"
                     >
-                      {state.products.map((p) => (
+                      {physicalProducts.map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.name}
                         </option>
@@ -1065,18 +1110,20 @@ export function SuppliersView({
                       type="number"
                       min={1}
                       value={item.qty}
+                      aria-label="Quantité"
                       onChange={(e) => {
                         const next = [...poItems];
                         next[idx] = { ...item, qty: Math.max(1, Number(e.target.value) || 1) };
                         setPoItems(next);
                       }}
-                      className="col-span-2 px-2 py-2 text-xs font-mono text-center border border-slate-200 rounded-lg tabular-nums"
+                      className="col-span-3 sm:col-span-2 px-2 py-2 text-xs font-mono text-center border border-slate-200 rounded-lg tabular-nums"
                     />
                     <input
                       type="number"
                       min={0}
                       step="0.01"
                       value={item.unitCostForeign}
+                      aria-label={`Prix unitaire ${poCurrency}`}
                       onChange={(e) => {
                         const next = [...poItems];
                         next[idx] = {
@@ -1086,12 +1133,13 @@ export function SuppliersView({
                         setPoItems(next);
                       }}
                       placeholder={`PU ${poCurrency}`}
-                      className="col-span-3 px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg tabular-nums"
+                      className="col-span-7 sm:col-span-3 px-2 py-2 text-xs font-mono border border-slate-200 rounded-lg tabular-nums"
                     />
                     <button
                       type="button"
                       onClick={() => setPoItems(poItems.filter((_, i) => i !== idx))}
-                      className="col-span-1 text-slate-400 hover:text-rose-600 flex justify-center"
+                      aria-label="Supprimer la ligne"
+                      className="col-span-2 sm:col-span-1 p-1.5 text-slate-400 hover:text-rose-600 flex justify-center"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -1099,9 +1147,11 @@ export function SuppliersView({
                 ))}
               </div>
 
-              <div className="border-t border-slate-100 pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className={`border-t border-slate-100 pt-3 grid grid-cols-2 ${isLocalPo ? 'sm:grid-cols-3' : 'sm:grid-cols-4'} gap-3`}>
                 <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Fret / Cargo (Ar)</span>
+                  <span className="text-xs font-medium text-slate-700">
+                    {isLocalPo ? 'Transport local (Ar)' : 'Fret / Cargo (Ar)'}
+                  </span>
                   <input
                     type="number"
                     min={0}
@@ -1110,16 +1160,18 @@ export function SuppliersView({
                     className="w-full px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-lg tabular-nums"
                   />
                 </label>
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Douane (Ar)</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={poCustoms}
-                    onChange={(e) => setPoCustoms(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-lg tabular-nums"
-                  />
-                </label>
+                {!isLocalPo && (
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-slate-700">Douane (Ar)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      value={poCustoms}
+                      onChange={(e) => setPoCustoms(Number(e.target.value) || 0)}
+                      className="w-full px-2.5 py-2 text-xs font-mono border border-slate-200 rounded-lg tabular-nums"
+                    />
+                  </label>
+                )}
                 <label className="block space-y-1">
                   <span className="text-xs font-medium text-slate-700">Autres frais (Ar)</span>
                   <input

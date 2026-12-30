@@ -7,7 +7,7 @@ on:
       - 'v*'
 
 permissions:
-  contents: read
+  contents: write
 
 env:
   APP_VERSION_NAME: "2.4.0"
@@ -209,6 +209,35 @@ jobs:
               }
           ''')
           (java_pkg_dir / "MainActivity.java").write_text(main_activity_java, encoding="utf-8")
+
+          manifest_file = Path("android/app/src/main/AndroidManifest.xml")
+          if manifest_file.exists():
+              manifest = manifest_file.read_text(encoding="utf-8")
+              if 'android:windowSoftInputMode=' not in manifest:
+                  manifest = manifest.replace(
+                      'android:name=".MainActivity"',
+                      'android:name=".MainActivity"\n            android:windowSoftInputMode="adjustResize"',
+                      1,
+                  )
+              else:
+                  manifest = re.sub(
+                      r'android:windowSoftInputMode="[^"]*"',
+                      'android:windowSoftInputMode="adjustResize"',
+                      manifest,
+                      count=1,
+                  )
+              if 'android:resizeableActivity=' not in manifest:
+                  manifest = manifest.replace(
+                      'android:name=".MainActivity"',
+                      'android:name=".MainActivity"\n            android:resizeableActivity="true"',
+                      1,
+                  )
+              manifest = re.sub(
+                  r'android:screenOrientation="[^"]*"',
+                  'android:screenOrientation="unspecified"',
+                  manifest,
+              )
+              manifest_file.write_text(manifest, encoding="utf-8")
           PY
 
       - name: Generate full-bleed adaptive icons via Pillow
@@ -338,3 +367,10 @@ jobs:
           path: ${{ env.SIGNED_APK_PATH }}
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish signed APK to GitHub Release (on v* tag)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.SIGNED_APK_PATH }}
+          generate_release_notes: true

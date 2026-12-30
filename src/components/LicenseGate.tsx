@@ -20,6 +20,7 @@ import {
 } from '../lib/storage';
 import { APP_NAME, APP_VERSION_LABEL } from '../lib/version';
 import { BiznakaLogo } from './BiznakaLogo';
+import { useI18n } from '../lib/i18n';
 
 interface LicenseGateProps {
   session: LicenseSession;
@@ -36,6 +37,7 @@ export function LicenseGate({
   onActivated,
   onEnterReadOnly,
 }: LicenseGateProps) {
+  const { t } = useI18n();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState<'trial' | 'activate' | 'verify' | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success' | 'info'; text: string } | null>(
@@ -160,9 +162,9 @@ export function LicenseGate({
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-4 sm:p-6">
+    <div className="min-h-[100dvh] bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-3 sm:p-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="px-6 py-6 border-b border-slate-100 flex items-center justify-between gap-4">
+        <div className="px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <BiznakaLogo size="md" />
           <div className="flex items-center gap-1.5 text-[11px] font-medium">
             {workerOk === null ? (
@@ -188,7 +190,7 @@ export function LicenseGate({
           </div>
         </div>
 
-        <div className="p-6 sm:p-7 space-y-6">
+        <div className="p-4 sm:p-7 space-y-5 sm:space-y-6">
           <div className="space-y-2">
             {isExpired ? (
               <div className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
@@ -250,7 +252,7 @@ export function LicenseGate({
                 ) : (
                   <ShieldCheck className="w-4 h-4" />
                 )}
-                Démarrer l’essai gratuit 7 jours
+                {t('gate_trial_btn')}
               </button>
             </div>
           )}
@@ -280,7 +282,7 @@ export function LicenseGate({
               }`}
             >
               {busy === 'activate' && <Loader2 className="w-4 h-4 animate-spin" />}
-              Activer ma licence
+              {t('gate_activate_btn')}
             </button>
           </form>
 
@@ -312,7 +314,7 @@ export function LicenseGate({
               className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
               <Eye className="w-3.5 h-3.5" />
-              Consultation & sauvegarde
+              {t('gate_readonly_btn')}
             </button>
           </div>
 

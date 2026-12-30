@@ -13,8 +13,16 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { BiznakaState, Product, ProductCategory, SocialChannel, Supplier } from '../types/biznaka';
+import type {
+  BiznakaState,
+  Product,
+  ProductCategory,
+  ProductItemType,
+  SocialChannel,
+  Supplier,
+} from '../types/biznaka';
 import { CHANNEL_LABELS, buildSocialCaption, exportToCsv, formatAr } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import { compressProductImage } from '../lib/image';
 
 interface ProductsViewProps {
@@ -42,7 +50,9 @@ export function ProductsView({
   onAddSupplier,
   onNotify,
 }: ProductsViewProps) {
+  const { t } = useI18n();
   const [search, setSearch] = useState('');
+  const [itemTypeFilter, setItemTypeFilter] = useState<'tous' | ProductItemType>('tous');
   const [categoryFilter, setCategoryFilter] = useState('toutes');
   const [supplierFilter, setSupplierFilter] = useState('tous');
   const [lowStockOnly, setLowStockOnly] = useState(initialLowStockOnly);
@@ -61,6 +71,8 @@ export function ProductsView({
 
   // Form fields
   const [name, setName] = useState('');
+  const [itemType, setItemType] = useState<ProductItemType>('bien');
+  const [serviceDuration, setServiceDuration] = useState('');
   const [sku, setSku] = useState('');
   const [category, setCategory] = useState(state.categories[0]?.name || 'Général');
   const [variant, setVariant] = useState('');
@@ -95,9 +107,11 @@ export function ProductsView({
     const q = search.trim().toLowerCase();
     return state.products
       .filter((p) => {
+        const kind: ProductItemType = p.itemType === 'service' ? 'service' : 'bien';
+        if (itemTypeFilter !== 'tous' && kind !== itemTypeFilter) return false;
         if (categoryFilter !== 'toutes' && p.category !== categoryFilter) return false;
         if (supplierFilter !== 'tous' && p.supplierId !== supplierFilter) return false;
-        if (lowStockOnly && p.stock > p.minStock) return false;
+        if (lowStockOnly && (kind === 'service' || p.stock > p.minStock)) return false;
         if (!q) return true;
         return (
           p.name.toLowerCase().includes(q) ||
@@ -114,7 +128,7 @@ export function ProductsView({
         else cmp = (a.priceAr - a.costAr) - (b.priceAr - b.costAr);
         return sortDir === 'asc' ? cmp : -cmp;
       });
-  }, [state.products, search, categoryFilter, supplierFilter, lowStockOnly, sortBy, sortDir]);
+  }, [state.products, search, itemTypeFilter, categoryFilter, supplierFilter, lowStockOnly, sortBy, sortDir]);
 
   const toggleSort = (col: 'name' | 'price' | 'stock' | 'margin') => {
     if (sortBy === col) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
@@ -125,18 +139,30 @@ export function ProductsView({
   };
 
   const openCreate = () => {
+    const defaultType: ProductItemType =
+      state.settings.businessActivity === 'services' ? 'service' : 'bien';
     setEditing(null);
     setName('');
-    setSku(`BZ-NEW-${state.products.length + 1}`);
-    setCategory(state.categories[0]?.name || 'Général');
-    setVariant('Standard');
-    setSupplierId(state.suppliers[0]?.id || '');
-    setCostAr(30000);
-    setPriceAr(65000);
+    setItemType(defaultType);
+    setServiceDuration('');
+    setSku(
+      defaultType === 'service'
+        ? `BZ-SRV-${state.products.length + 1}`
+        : `BZ-NEW-${state.products.length + 1}`,
+    );
+    setCategory(
+      defaultType === 'service'
+        ? 'Services & Prestations'
+        : state.categories[0]?.name || 'Général',
+    );
+    setVariant(defaultType === 'service' ? 'Prestation standard' : 'Standard');
+    setSupplierId(defaultType === 'service' ? '' : state.suppliers[0]?.id || '');
+    setCostAr(defaultType === 'service' ? 0 : 30000);
+    setPriceAr(defaultType === 'service' ? 50000 : 65000);
     setWholesalePriceAr(0);
     setWholesaleMinQty(5);
-    setStock(10);
-    setMinStock(4);
+    setStock(defaultType === 'service' ? 0 : 10);
+    setMinStock(defaultType === 'service' ? 0 : 4);
     setDescription('');
     setImageUrl(undefined);
     setImageInfo(null);
@@ -147,6 +173,8 @@ export function ProductsView({
   const openEdit = (p: Product) => {
     setEditing(p);
     setName(p.name);
+    setItemType(p.itemType === 'service' ? 'service' : 'bien');
+    setServiceDuration(p.serviceDuration || '');
     setSku(p.sku);
     setCategory(p.category);
     setVariant(p.variant);
@@ -187,39 +215,44 @@ export function ProductsView({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
+    const isService = itemType === 'service';
     if (editing) {
       onUpdateProduct({
         ...editing,
         name: name.trim(),
+        itemType,
+        serviceDuration: isService ? serviceDuration.trim() : undefined,
         sku: sku.trim(),
         category: category.trim(),
         variant: variant.trim(),
-        supplierId: supplierId || undefined,
+        supplierId: isService ? undefined : supplierId || undefined,
         costAr: Number(costAr) || 0,
         priceAr: Number(priceAr) || 0,
         wholesalePriceAr: Number(wholesalePriceAr) > 0 ? Number(wholesalePriceAr) : undefined,
         wholesaleMinQty: Number(wholesaleMinQty) > 0 ? Number(wholesaleMinQty) : 5,
-        stock: Math.max(0, Number(stock) || 0),
-        minStock: Math.max(0, Number(minStock) || 0),
+        stock: isService ? 0 : Math.max(0, Number(stock) || 0),
+        minStock: isService ? 0 : Math.max(0, Number(minStock) || 0),
         imageUrl,
         imageSizeKb,
         description: description.trim(),
       });
-      onNotify('Produit mis à jour.');
+      onNotify(isService ? 'Service mis à jour.' : 'Produit mis à jour.');
     } else {
       onAddProduct({
         id: `p-${Date.now()}`,
         sku: sku.trim() || `BZ-${Date.now().toString().slice(-4)}`,
         name: name.trim(),
-        category: category.trim() || 'Général',
+        itemType,
+        serviceDuration: isService ? serviceDuration.trim() : undefined,
+        category: category.trim() || (isService ? 'Services & Prestations' : 'Général'),
         variant: variant.trim(),
-        supplierId: supplierId || undefined,
+        supplierId: isService ? undefined : supplierId || undefined,
         costAr: Number(costAr) || 0,
         priceAr: Number(priceAr) || 0,
         wholesalePriceAr: Number(wholesalePriceAr) > 0 ? Number(wholesalePriceAr) : undefined,
         wholesaleMinQty: Number(wholesaleMinQty) > 0 ? Number(wholesaleMinQty) : 5,
-        stock: Math.max(0, Number(stock) || 0),
-        minStock: Math.max(0, Number(minStock) || 0),
+        stock: isService ? 0 : Math.max(0, Number(stock) || 0),
+        minStock: isService ? 0 : Math.max(0, Number(minStock) || 0),
         imageUrl,
         imageSizeKb,
         channels: ['facebook', 'whatsapp', 'instagram'] as SocialChannel[],
@@ -227,7 +260,7 @@ export function ProductsView({
         description: description.trim(),
         createdAt: new Date().toISOString(),
       });
-      onNotify('Produit ajouté au catalogue.');
+      onNotify(isService ? 'Service ajouté au catalogue.' : 'Produit ajouté au catalogue.');
     }
     setCreating(false);
   };
@@ -313,7 +346,28 @@ export function ProductsView({
       {/* Filters & Sorting */}
       <div className="space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto max-w-full">
+          <div className="flex items-center gap-2 overflow-x-auto max-w-full">
+            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
+              {([
+                { id: 'tous' as const, label: 'Tous' },
+                { id: 'bien' as const, label: t('item_bien') },
+                { id: 'service' as const, label: t('item_service') },
+              ]).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setItemTypeFilter(opt.id)}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                    itemTypeFilter === opt.id
+                      ? 'bg-white text-[#0F4C3A] shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
             {['toutes', ...categoryNames].map((cat) => (
               <button
                 key={cat}
@@ -328,6 +382,7 @@ export function ProductsView({
                 {cat === 'toutes' ? 'Toutes' : cat}
               </button>
             ))}
+            </div>
           </div>
           <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start shrink-0">
             <button
@@ -352,7 +407,7 @@ export function ProductsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 min-w-[200px] max-w-xs">
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px] sm:max-w-xs">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
@@ -416,7 +471,8 @@ export function ProductsView({
           {filtered.map((p) => {
             const margin = p.priceAr - p.costAr;
             const marginPct = p.priceAr > 0 ? Math.round((margin / p.priceAr) * 100) : 0;
-            const isLow = p.stock <= p.minStock;
+            const isService = p.itemType === 'service';
+            const isLow = !isService && p.stock <= p.minStock;
             const sup = state.suppliers.find((s) => s.id === p.supplierId);
 
             return (
@@ -470,34 +526,44 @@ export function ProductsView({
                       </span>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span
-                        className={
-                          isLow ? 'font-medium text-amber-700 tabular-nums' : 'text-slate-600 tabular-nums'
-                        }
-                      >
-                        Stock : {p.stock} {isLow ? '(critique)' : 'unités'}
-                        {p.imageSizeKb ? ` · ${p.imageSizeKb} Ko` : ''}
-                      </span>
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => onUpdateProduct({ ...p, stock: Math.max(0, p.stock - 1) })}
-                          className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-slate-50"
-                          aria-label="Retirer 1"
-                        >
-                          <Minus className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onUpdateProduct({ ...p, stock: p.stock + 1 })}
-                          className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-slate-50"
-                          aria-label="Ajouter 1"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
+                    {isService ? (
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-[#0F4C3A]">
+                          {t('item_service')}
+                          {p.serviceDuration ? ` · ${p.serviceDuration}` : ''}
+                        </span>
+                        <span className="text-[11px] text-slate-500">Sans stock</span>
                       </div>
-                    </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span
+                          className={
+                            isLow ? 'font-medium text-amber-700 tabular-nums' : 'text-slate-600 tabular-nums'
+                          }
+                        >
+                          Stock : {p.stock} {isLow ? '(critique)' : 'unités'}
+                          {p.imageSizeKb ? ` · ${p.imageSizeKb} Ko` : ''}
+                        </span>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateProduct({ ...p, stock: Math.max(0, p.stock - 1) })}
+                            className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-slate-50"
+                            aria-label="Retirer 1"
+                          >
+                            <Minus className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateProduct({ ...p, stock: p.stock + 1 })}
+                            className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-slate-50"
+                            aria-label="Ajouter 1"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -614,7 +680,7 @@ export function ProductsView({
                           isLow ? 'text-amber-700 font-semibold' : 'text-slate-700'
                         }`}
                       >
-                        {p.stock}
+                        {p.itemType === 'service' ? 'Service' : p.stock}
                       </td>
                       <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-3 text-xs">
                         <button
@@ -643,13 +709,13 @@ export function ProductsView({
 
       {/* Modal Add/Edit Product with Image Compression */}
       {creating && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
           <form
             onSubmit={handleSave}
-            className="w-full max-w-lg max-h-[90vh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
+            className="w-full max-w-lg max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-slate-900">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
+              <h2 className="text-base sm:text-lg font-semibold text-slate-900">
                 {editing ? 'Modifier le produit' : 'Nouveau produit'}
               </h2>
               <button
@@ -660,7 +726,7 @@ export function ProductsView({
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-6 space-y-4">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
               {/* Compressed Image Upload */}
               <div className="flex items-center gap-4">
                 <div className="w-24 h-20 rounded-lg bg-slate-100 border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center">
@@ -711,8 +777,39 @@ export function ProductsView({
                 </div>
               </div>
 
+              {/* Item type: Bien physique vs Service */}
+              <div className="space-y-1.5">
+                <span className="text-xs font-medium text-slate-700">Type d’élément</span>
+                <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+                  <button
+                    type="button"
+                    onClick={() => setItemType('bien')}
+                    className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                      itemType === 'bien'
+                        ? 'bg-white text-[#0F4C3A] shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {t('item_bien')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setItemType('service')}
+                    className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                      itemType === 'service'
+                        ? 'bg-white text-[#0F4C3A] shadow-sm'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {t('item_service')}
+                  </button>
+                </div>
+              </div>
+
               <label className="block space-y-1">
-                <span className="text-xs font-medium text-slate-700">Nom du produit *</span>
+                <span className="text-xs font-medium text-slate-700">
+                  {itemType === 'service' ? 'Nom du service / prestation *' : 'Nom du produit *'}
+                </span>
                 <input
                   required
                   type="text"
@@ -896,26 +993,41 @@ export function ProductsView({
                     className="w-full px-2.5 py-2 text-sm font-mono border border-slate-200 rounded-lg tabular-nums"
                   />
                 </label>
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Stock</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={stock}
-                    onChange={(e) => setStock(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-2 text-sm font-mono border border-slate-200 rounded-lg tabular-nums"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-700">Alerte</span>
-                  <input
-                    type="number"
-                    min={0}
-                    value={minStock}
-                    onChange={(e) => setMinStock(Number(e.target.value) || 0)}
-                    className="w-full px-2.5 py-2 text-sm font-mono border border-slate-200 rounded-lg tabular-nums"
-                  />
-                </label>
+                {itemType === 'service' ? (
+                  <label className="block space-y-1 col-span-2">
+                    <span className="text-xs font-medium text-slate-700">Durée / unité</span>
+                    <input
+                      type="text"
+                      value={serviceDuration}
+                      onChange={(e) => setServiceDuration(e.target.value)}
+                      placeholder="Ex : Séance 2 h, Sous 24 h, Forfait"
+                      className="w-full px-2.5 py-2 text-sm border border-slate-200 rounded-lg"
+                    />
+                  </label>
+                ) : (
+                  <>
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-slate-700">Stock</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={stock}
+                        onChange={(e) => setStock(Number(e.target.value) || 0)}
+                        className="w-full px-2.5 py-2 text-sm font-mono border border-slate-200 rounded-lg tabular-nums"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-xs font-medium text-slate-700">Alerte</span>
+                      <input
+                        type="number"
+                        min={0}
+                        value={minStock}
+                        onChange={(e) => setMinStock(Number(e.target.value) || 0)}
+                        className="w-full px-2.5 py-2 text-sm font-mono border border-slate-200 rounded-lg tabular-nums"
+                      />
+                    </label>
+                  </>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block space-y-1">
@@ -970,9 +1082,9 @@ export function ProductsView({
 
       {/* Categories CRUD Modal */}
       {catModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/40 backdrop-blur-[1px]">
-          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/40 backdrop-blur-[1px]">
+          <div className="w-full max-w-md max-h-[92dvh] bg-white rounded-xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-4 sm:px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
               <h2 className="text-base font-semibold text-slate-900">Personnaliser les catégories</h2>
               <button
                 type="button"
@@ -982,7 +1094,7 @@ export function ProductsView({
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-6 space-y-5">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
               <form onSubmit={handleSaveCategory} className="space-y-3">
                 <input
                   required

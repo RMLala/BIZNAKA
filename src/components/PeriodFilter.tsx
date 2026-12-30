@@ -23,8 +23,8 @@ const PRESETS: PeriodPreset[] = [
 
 export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterProps) {
   return (
-    <div className={`flex flex-wrap items-center gap-2 ${className}`}>
-      <div className="relative inline-flex items-center">
+    <div className={`flex flex-wrap items-center gap-2 max-w-full ${className}`}>
+      <div className="relative inline-flex items-center max-w-full">
         <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 pointer-events-none" />
         <select
           aria-label="Filtrer par période"
@@ -44,7 +44,7 @@ export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterPr
               onChange({ ...value, preset });
             }
           }}
-          className="pl-8 pr-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#0F4C3A]"
+          className="pl-8 pr-3 py-2 text-xs sm:text-sm bg-white border border-slate-200 rounded-lg max-w-full focus:outline-none focus:border-[#0F4C3A]"
         >
           {PRESETS.map((p) => (
             <option key={p} value={p}>
@@ -55,13 +55,13 @@ export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterPr
       </div>
 
       {value.preset === 'custom' && (
-        <div className="flex items-center gap-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs max-w-full">
           <input
             type="date"
             aria-label="Date de début"
             value={value.from}
             onChange={(e) => onChange({ ...value, from: e.target.value })}
-            className="px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg"
+            className="px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg max-w-full"
           />
           <span className="text-slate-400">→</span>
           <input
@@ -69,7 +69,7 @@ export function PeriodFilter({ value, onChange, className = '' }: PeriodFilterPr
             aria-label="Date de fin"
             value={value.to}
             onChange={(e) => onChange({ ...value, to: e.target.value })}
-            className="px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg"
+            className="px-2.5 py-2 text-xs font-mono bg-white border border-slate-200 rounded-lg max-w-full"
           />
         </div>
       )}
