@@ -11,7 +11,6 @@ export interface AppUpdateCheckResult {
   releaseName?: string;
   releaseNotes?: string;
   publishedAt?: string;
-  releaseUrl?: string;
   apkDownloadUrl?: string;
   error?: string;
 }
@@ -76,7 +75,6 @@ export async function checkGitHubReleaseUpdate(
       name?: string;
       body?: string;
       published_at?: string;
-      html_url?: string;
       assets?: Array<{ name?: string; browser_download_url?: string }>;
     };
 
@@ -92,9 +90,8 @@ export async function checkGitHubReleaseUpdate(
       currentVersion: APP_VERSION,
       latestVersion: latestVersion || undefined,
       releaseName: data.name || latestTag || undefined,
-      releaseNotes: data.body ? data.body.slice(0, 600) : undefined,
+      releaseNotes: data.body ? data.body.slice(0, 1200) : undefined,
       publishedAt: data.published_at || undefined,
-      releaseUrl: data.html_url || `https://github.com/${safeRepo}/releases`,
       apkDownloadUrl: apkAsset?.browser_download_url,
     };
   } catch (err) {

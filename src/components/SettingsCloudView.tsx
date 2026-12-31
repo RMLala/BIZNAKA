@@ -2,12 +2,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Cloud,
+  Copy,
   Database,
   Download,
   Fingerprint,
   HardDrive,
+  History,
+  Info,
   Lock,
+  Mail,
   Palette,
   RefreshCw,
   RotateCcw,
@@ -65,9 +71,14 @@ import {
   verifyCloudLicense,
 } from '../lib/storage';
 import {
+  APP_BUILD_DATE,
+  APP_COPYRIGHT_YEAR,
   APP_NAME,
+  APP_OWNER,
+  APP_SUPPORT_EMAIL,
   APP_VERSION,
   APP_VERSION_LABEL,
+  VERSION_HISTORY,
 } from '../lib/version';
 import { PWAInstallButton } from './PWAInstallButton';
 
@@ -106,6 +117,9 @@ export function SettingsCloudView({
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [updateChecking, setUpdateChecking] = useState(false);
   const [updateResult, setUpdateResult] = useState<AppUpdateCheckResult | null>(null);
+  const [showUpdateDetails, setShowUpdateDetails] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const [emailCopied, setEmailCopied] = useState(false);
 
   // Cloud & License state
   const [cloudStatus, setCloudStatus] = useState<CloudConfigStatus | null>(null);
@@ -274,6 +288,7 @@ export function SettingsCloudView({
   const handleCheckUpdates = async () => {
     setUpdateChecking(true);
     setUpdateResult(null);
+    setShowUpdateDetails(false);
     try {
       const res = await checkGitHubReleaseUpdate(DEFAULT_GITHUB_REPO);
       setUpdateResult(res);
@@ -1699,7 +1714,7 @@ export function SettingsCloudView({
             </div>
           </section>
 
-          {/* App Updates (Web PWA & Android APK via GitHub Releases) */}
+          {/* App Updates (clean check + direct download + optional collapsible details) */}
           <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1729,7 +1744,7 @@ export function SettingsCloudView({
 
             {updateResult && (
               <div
-                className={`p-3 rounded-lg border text-xs space-y-2 ${
+                className={`p-3.5 rounded-lg border text-xs space-y-2.5 ${
                   updateResult.hasUpdate
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
                     : updateResult.ok
@@ -1739,37 +1754,53 @@ export function SettingsCloudView({
               >
                 {updateResult.hasUpdate ? (
                   <>
-                    <p className="font-semibold">
-                      {t('update_available_title')} : v{updateResult.latestVersion}
-                    </p>
-                    {updateResult.releaseNotes && (
-                      <p className="text-[11px] whitespace-pre-wrap opacity-90">{updateResult.releaseNotes}</p>
-                    )}
-                    <div className="flex flex-wrap gap-2 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-semibold">
+                        {t('update_available_title')} : v{updateResult.latestVersion}
+                      </p>
+                      {updateResult.publishedAt && (
+                        <span className="text-[11px] opacity-75 font-mono">
+                          {formatDateTime(updateResult.publishedAt)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
                       {updateResult.apkDownloadUrl ? (
                         <a
                           href={updateResult.apkDownloadUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white font-medium rounded-md hover:bg-[#0B3A2C]"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#0F4C3A] text-white font-medium rounded-md hover:bg-[#0B3A2C]"
                         >
                           <Download className="w-3.5 h-3.5" />
                           {t('update_download_apk')}
                         </a>
                       ) : (
-                        updateResult.releaseUrl && (
-                          <a
-                            href={updateResult.releaseUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white font-medium rounded-md hover:bg-[#0B3A2C]"
-                          >
-                            <Download className="w-3.5 h-3.5" />
-                            {t('update_open_release')}
-                          </a>
-                        )
+                        <p className="text-[11px] text-amber-800">{t('update_apk_pending')}</p>
+                      )}
+
+                      {updateResult.releaseNotes && (
+                        <button
+                          type="button"
+                          onClick={() => setShowUpdateDetails((v) => !v)}
+                          className="inline-flex items-center gap-1 px-2.5 py-2 rounded-md border border-emerald-300 bg-white text-emerald-900 font-medium hover:bg-emerald-100/70"
+                        >
+                          {showUpdateDetails ? t('update_details_hide') : t('update_details_show')}
+                          {showUpdateDetails ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
                       )}
                     </div>
+
+                    {showUpdateDetails && updateResult.releaseNotes && (
+                      <div className="pt-2 border-t border-emerald-200/80 text-[11px] whitespace-pre-wrap leading-relaxed text-emerald-950/90">
+                        {updateResult.releaseNotes}
+                      </div>
+                    )}
                   </>
                 ) : updateResult.notFound ? (
                   <p>{t('update_not_found')}</p>
@@ -1780,6 +1811,119 @@ export function SettingsCloudView({
                 )}
               </div>
             )}
+          </section>
+
+          {/* About / Legal / Support / Collapsible Version History */}
+          <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-start gap-2.5">
+              <Info className="w-5 h-5 text-[#0F4C3A] shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  {pick('À propos de l’application', 'Momba ny fampiharana')}
+                </h2>
+                <p className="mt-1 text-xs text-slate-500 leading-relaxed">
+                  {pick(
+                    'Solution de gestion commerciale tout-en-un pour commerçants et vendeurs en ligne à Madagascar : ventes directes détail & gros, réseaux sociaux, biens & services, approvisionnements locaux et import Chine, trésorerie Mobile Money, livreurs et sauvegarde Cloud.',
+                    'Vahaolana fitantanana ara-barotra feno ho an’ny mpivarotra sy mpivarotra an-tambajotra eto Madagasikara : varotra mivantana antsinjarany & ambongadiny, tambajotra sosialy, entana & serivisy, famatsiana eto an-toerana sy avy any Sina, vola Mobile Money, mpitatitra ary fitahirizana Cloud.',
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50/70 divide-y divide-slate-200 text-xs">
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-slate-500">{pick('Application', 'Fampiharana')}</span>
+                <span className="font-semibold text-slate-900">{APP_NAME}</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-slate-500">{pick('Version', 'Dika')}</span>
+                <span className="font-mono font-semibold text-slate-900">
+                  v{APP_VERSION} ({APP_BUILD_DATE})
+                </span>
+              </div>
+              <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <span className="text-slate-500">{pick('Propriétaire', 'Tompony')}</span>
+                <span className="font-semibold text-slate-900">{APP_OWNER}</span>
+              </div>
+              <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-slate-500 inline-flex items-center gap-1.5">
+                  <Mail className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                  {pick('Support', 'Fanohanana')}
+                </span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`mailto:${APP_SUPPORT_EMAIL}?subject=${encodeURIComponent(`${APP_NAME} v${APP_VERSION}`)}`}
+                    className="font-medium text-[#0F4C3A] hover:underline break-all"
+                  >
+                    {APP_SUPPORT_EMAIL}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(APP_SUPPORT_EMAIL);
+                      setEmailCopied(true);
+                      onNotify(
+                        pick('Adresse support copiée.', 'Voadika ny adiresy fanohanana.'),
+                      );
+                      window.setTimeout(() => setEmailCopied(false), 1800);
+                    }}
+                    className="p-1 rounded border border-slate-200 bg-white text-slate-600 hover:text-[#0F4C3A]"
+                    aria-label={pick('Copier l’adresse e-mail', 'Adikao ny mailaka')}
+                    title={pick('Copier l’adresse e-mail', 'Adikao ny mailaka')}
+                  >
+                    {emailCopied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[11px] text-slate-600 leading-relaxed">
+              <strong>{pick('Propriété intellectuelle & droits :', 'Zo aman-tsaina & fiarovana :')}</strong>{' '}
+              {pick(
+                `© ${APP_COPYRIGHT_YEAR} ${APP_OWNER} — Tous droits réservés. Le logiciel ${APP_NAME}, son interface, ses contenus et son architecture sont la propriété exclusive de ${APP_OWNER}. Toute reproduction, copie ou redistribution non autorisée est interdite.`,
+                `© ${APP_COPYRIGHT_YEAR} ${APP_OWNER} — Voaaro ny zo rehetra. Ny rindranasa ${APP_NAME}, ny endriny, ny votoatiny ary ny firafiny dia fananan’i ${APP_OWNER} manokana. Voarara ny fanaovana dika mitovy na fizarana tsy nahazoana alalana.`,
+              )}
+            </div>
+
+            {/* Collapsible Version History */}
+            <div className="rounded-lg border border-slate-200 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setChangelogOpen((v) => !v)}
+                className="w-full px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100/80 flex items-center justify-between gap-2 text-xs font-medium text-slate-800 transition-colors"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <History className="w-3.5 h-3.5 text-[#0F4C3A]" />
+                  {pick('Historique des versions', 'Tantaran’ny dika')} ({VERSION_HISTORY.length})
+                </span>
+                {changelogOpen ? (
+                  <ChevronUp className="w-4 h-4 text-slate-500" />
+                ) : (
+                  <ChevronDown className="w-4 h-4 text-slate-500" />
+                )}
+              </button>
+
+              {changelogOpen && (
+                <div className="divide-y divide-slate-200 bg-white">
+                  {VERSION_HISTORY.map((entry) => (
+                    <div key={entry.version} className="p-3.5 space-y-1.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-[#0F4C3A]">v{entry.version}</span>
+                        <span className="font-mono text-[11px] text-slate-400">{entry.date}</span>
+                      </div>
+                      <p className="font-semibold text-slate-900">
+                        {lang === 'mg' ? entry.titleMg : entry.titleFr}
+                      </p>
+                      <ul className="list-disc list-inside space-y-1 text-[11px] text-slate-600 leading-relaxed">
+                        {(lang === 'mg' ? entry.changesMg : entry.changesFr).map((item, idx) => (
+                          <li key={idx}>{item}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </section>
 
           {/* Sample / Demo Data Management */}

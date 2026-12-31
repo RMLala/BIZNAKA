@@ -1579,14 +1579,16 @@ function AppShell(props: {
               {pick('actuelle', 'ankehitriny')} v{APP_VERSION})
             </p>
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={availableUpdate.apkDownloadUrl || availableUpdate.releaseUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3 py-1 rounded-md bg-white text-[#0F4C3A] font-semibold hover:bg-slate-100 whitespace-nowrap"
-              >
-                {t('update_download_apk')}
-              </a>
+              {availableUpdate.apkDownloadUrl && (
+                <a
+                  href={availableUpdate.apkDownloadUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3 py-1 rounded-md bg-white text-[#0F4C3A] font-semibold hover:bg-slate-100 whitespace-nowrap"
+                >
+                  {t('update_download_apk')}
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => setUpdateBannerDismissed(true)}
