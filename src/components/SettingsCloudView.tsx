@@ -69,6 +69,7 @@ import {
   APP_VERSION,
   APP_VERSION_LABEL,
 } from '../lib/version';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface SettingsCloudViewProps {
   state: BiznakaState;
@@ -259,17 +260,22 @@ export function SettingsCloudView({
     onUpdateSettings(nextSettings);
     onNotify(
       enabled
-        ? 'Sauvegarde automatique à l’ouverture activée.'
-        : 'Sauvegarde automatique à l’ouverture désactivée.',
+        ? pick(
+            'Sauvegarde automatique à l’ouverture activée.',
+            'Nalefa ny fitahirizana ho azy rehefa misokatra.',
+          )
+        : pick(
+            'Sauvegarde automatique à l’ouverture désactivée.',
+            'Najanona ny fitahirizana ho azy rehefa misokatra.',
+          ),
     );
   };
 
   const handleCheckUpdates = async () => {
     setUpdateChecking(true);
     setUpdateResult(null);
-    const repo = form.githubRepo || DEFAULT_GITHUB_REPO;
     try {
-      const res = await checkGitHubReleaseUpdate(repo);
+      const res = await checkGitHubReleaseUpdate(DEFAULT_GITHUB_REPO);
       setUpdateResult(res);
       if ('serviceWorker' in navigator && !isNativeAndroidApp()) {
         const reg = await navigator.serviceWorker.getRegistration();
@@ -285,7 +291,8 @@ export function SettingsCloudView({
     const nextSettings: ShopSettings = { ...form, theme };
     setForm(nextSettings);
     onUpdateSettings(nextSettings);
-    onNotify(`Thème « ${THEME_OPTIONS.find((t) => t.id === theme)?.label || theme} » activé.`);
+    const label = THEME_OPTIONS.find((item) => item.id === theme)?.label || theme;
+    onNotify(pick(`Thème « ${label} » activé.`, `Endrika « ${label} » ampiasaina.`));
   };
 
   const handleSaveSettings = (e: React.FormEvent) => {
@@ -1707,29 +1714,18 @@ export function SettingsCloudView({
               <RefreshCw className={`w-4 h-4 text-[#0F4C3A] shrink-0 mt-1 ${updateChecking ? 'animate-spin' : ''}`} />
             </div>
 
-            <div className="space-y-1.5">
-              <label className="block text-[11px] font-medium text-slate-600">
-                {pick('Dépôt GitHub Releases (pour APK Android)', 'Toerana GitHub Releases (ho an’ny APK Android)')}
-              </label>
-              <input
-                type="text"
-                value={form.githubRepo || DEFAULT_GITHUB_REPO}
-                onChange={(e) => setForm({ ...form, githubRepo: e.target.value })}
-                onBlur={() => onUpdateSettings({ ...form, githubRepo: form.githubRepo?.trim() || DEFAULT_GITHUB_REPO })}
-                placeholder="RMLala/BIZNAKA"
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg focus:outline-none focus:border-[#0F4C3A]"
-              />
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button
+                type="button"
+                disabled={updateChecking}
+                onClick={() => void handleCheckUpdates()}
+                className="flex-1 py-2.5 px-3 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
+                {updateChecking ? t('update_checking') : t('update_check_btn')}
+              </button>
+              <PWAInstallButton prominent className="sm:w-auto py-2.5 px-4" />
             </div>
-
-            <button
-              type="button"
-              disabled={updateChecking}
-              onClick={() => void handleCheckUpdates()}
-              className="w-full py-2.5 px-3 bg-[#0F4C3A] text-white text-xs font-medium rounded-lg hover:bg-[#0B3A2C] flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${updateChecking ? 'animate-spin' : ''}`} />
-              {updateChecking ? t('update_checking') : t('update_check_btn')}
-            </button>
 
             {updateResult && (
               <div
@@ -1750,7 +1746,7 @@ export function SettingsCloudView({
                       <p className="text-[11px] whitespace-pre-wrap opacity-90">{updateResult.releaseNotes}</p>
                     )}
                     <div className="flex flex-wrap gap-2 pt-1">
-                      {updateResult.apkDownloadUrl && (
+                      {updateResult.apkDownloadUrl ? (
                         <a
                           href={updateResult.apkDownloadUrl}
                           target="_blank"
@@ -1760,16 +1756,18 @@ export function SettingsCloudView({
                           <Download className="w-3.5 h-3.5" />
                           {t('update_download_apk')}
                         </a>
-                      )}
-                      {updateResult.releaseUrl && (
-                        <a
-                          href={updateResult.releaseUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-emerald-300 bg-white text-emerald-900 font-medium rounded-md hover:bg-emerald-100"
-                        >
-                          {t('update_open_release')}
-                        </a>
+                      ) : (
+                        updateResult.releaseUrl && (
+                          <a
+                            href={updateResult.releaseUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0F4C3A] text-white font-medium rounded-md hover:bg-[#0B3A2C]"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            {t('update_open_release')}
+                          </a>
+                        )
                       )}
                     </div>
                   </>

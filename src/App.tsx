@@ -229,13 +229,12 @@ export default function App() {
       });
   }, [licenseActive, licenseSession, state, activeLang]);
 
-  // Check GitHub Releases once on open for Android APK updates (non-blocking)
+  // Check once on open for Android APK updates (non-blocking)
   useEffect(() => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     if (!isNativeAndroidApp()) return;
-    const repo = state.settings.githubRepo || DEFAULT_GITHUB_REPO;
     let cancelled = false;
-    void checkGitHubReleaseUpdate(repo).then((res) => {
+    void checkGitHubReleaseUpdate(DEFAULT_GITHUB_REPO).then((res) => {
       if (!cancelled && res.ok && res.hasUpdate) {
         setAvailableUpdate(res);
       }
@@ -243,7 +242,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [state.settings.githubRepo]);
+  }, []);
 
   const runLicenseVerification = useCallback(async (force = false) => {
     const current = licenseSessionRef.current;
@@ -1480,7 +1479,7 @@ function AppShell(props: {
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="min-h-[3.5rem] lg:min-h-[4rem] pt-[env(safe-area-inset-top)] bg-white border-b border-slate-200 px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3 sticky top-0 z-30 no-print">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+          <div className="flex-1 flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}

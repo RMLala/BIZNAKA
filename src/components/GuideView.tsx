@@ -182,13 +182,13 @@ const ARTICLES_BY_LANG: Record<AppLanguage, GuideArticle[]> = {
       section: 'settings',
       sectionLabel: 'Aller aux Paramètres',
       title: 'PWA, Sauvegarde auto, Langue (FR/MG), Licence & Mises à jour',
-      summary: 'Installation facile, rappel avant expiration, protection avant effacement du cache, Malagasy et mises à jour GitHub APK.',
+      summary: 'Installation facile, rappel avant expiration, protection avant effacement du cache, Malagasy et mises à jour de l’application.',
       steps: [
         'Cliquez sur « Installer l’app » en haut de l’écran ou sur le bandeau d’accueil pour installer BIZNAKA sur Android, iPhone ou ordinateur.',
         'Consultez la date d’expiration exacte de votre licence ou essai dans la barre latérale et dans Paramètres ; une bannière d’alerte apparaît automatiquement 7 jours avant expiration.',
         'Activez « Sauvegarde automatique à l’ouverture » (Cloudflare D1) et téléchargez régulièrement un backup JSON avant d’effacer le cache du navigateur ou de changer de navigateur / téléphone.',
         'Basculez entre Français (FR) et Malagasy (MG) depuis la barre du haut ou les Paramètres (les termes techniques comme Cloudflare, MVola, CSV, JSON restent inchangés).',
-        'Dans « Mises à jour (Web & Android APK) », vérifiez les nouvelles versions publiées sur GitHub Releases et téléchargez l’APK signé en 1 clic.',
+        'Dans « Mises à jour (Web & Android APK) », vérifiez les nouvelles versions disponibles et téléchargez la mise à jour en 1 clic.',
       ],
     },
     {
@@ -275,13 +275,13 @@ const ARTICLES_BY_LANG: Record<AppLanguage, GuideArticle[]> = {
       section: 'settings',
       sectionLabel: 'Hankany amin’ny Paramètres',
       title: 'PWA, Fitahirizana ho azy, Teny (FR/MG), Licence & Fanavaozana',
-      summary: 'Fametrahana mora, fampahatsiahivana alohan’ny fahataperan’ny licence, fiarovana mialoha ny famafana cache ary fanavaozana GitHub APK.',
+      summary: 'Fametrahana mora, fampahatsiahivana alohan’ny fahataperan’ny licence, fiarovana mialoha ny famafana cache ary fanavaozana ny fampiharana.',
       steps: [
         'Tsindrio « Apetraho ny app » etsy ambony na eo amin’ny fandraisana mba hametrahana ny BIZNAKA amin’ny Android, iPhone na solosaina.',
         'Jereo ao amin’ny menu sy Paramètres ny daty marina fahataperan’ny licence na andrana ; miseho ho azy ny fampahatsiahivana 7 andro mialoha.',
         'Velomy « Fitahirizana ho azy rehefa misokatra » (Cloudflare D1) ary misintona backup JSON matetika alohan’ny hamafana cache na hanovana navigateur / telefaonina.',
         'Mifindrà eo amin’ny Français (FR) sy Malagasy (MG) avy etsy ambony na Paramètres (ny teny teknika toy ny Cloudflare, MVola, CSV, JSON dia tazonina tsy adika).',
-        'Ao amin’ny « Fanavaozana (Web & Android APK) », jereo ny kinova vaovao ao amin’ny GitHub Releases ary misintona APK voasonia amin’ny tsindry 1.',
+        'Ao amin’ny « Fanavaozana (Web & Android APK) », jereo ny kinova vaovao azo ampiasaina ary alao amin’ny tsindry 1.',
       ],
     },
     {

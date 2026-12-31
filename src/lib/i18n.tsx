@@ -138,11 +138,11 @@ const TRANSLATIONS = {
     update_up_to_date: 'Vous utilisez déjà la dernière version disponible.',
     update_available_title: 'Nouvelle mise à jour disponible',
     update_download_apk: 'Télécharger l’APK',
-    update_open_release: 'Voir la version sur GitHub',
+    update_open_release: 'Télécharger la mise à jour',
     update_pwa_reload: 'Mettre à jour la PWA',
     update_banner_android: 'Nouvelle version Android disponible :',
-    update_not_found: 'Aucune version APK publiée sur GitHub Releases pour le moment.',
-    update_error: 'Impossible de vérifier les mises à jour (hors-ligne ou GitHub inaccessible).',
+    update_not_found: 'Aucune nouvelle mise à jour disponible pour le moment.',
+    update_error: 'Impossible de vérifier les mises à jour (vérifiez votre connexion internet).',
 
     // Settings sections
     settings_title: 'Paramètres, sécurité & Cloud',
@@ -297,11 +297,11 @@ const TRANSLATIONS = {
     update_up_to_date: 'Efa ny dika farany no ampiasainao.',
     update_available_title: 'Misy fanavaozana vaovao',
     update_download_apk: 'Alaivo ny APK',
-    update_open_release: 'Hijery ny dika ao amin’ny GitHub',
+    update_open_release: 'Alaivo ny fanavaozana',
     update_pwa_reload: 'Havaozy ny PWA',
     update_banner_android: 'Misy dika Android vaovao :',
-    update_not_found: 'Tsy mbola misy APK navoaka ao amin’ny GitHub Releases amin’izao fotoana izao.',
-    update_error: 'Tsy afaka nanamarina fanavaozana (tsy misy internet na tsy tratra ny GitHub).',
+    update_not_found: 'Tsy mbola misy fanavaozana vaovao amin’izao fotoana izao.',
+    update_error: 'Tsy afaka nanamarina fanavaozana (hamarino ny internet).',
 
     // Settings sections
     settings_title: 'Fandrindrana, fiarovana & Cloud',

@@ -11,6 +11,7 @@ import {
 } from '../lib/security';
 import { BiznakaLogo } from './BiznakaLogo';
 import { useI18n } from '../lib/i18n';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LockScreenProps {
   config: SecurityConfig;
@@ -214,9 +215,10 @@ export function LockScreen({
   return (
     <div className="min-h-[100dvh] w-full flex flex-col items-center justify-center p-3.5 sm:p-5 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <div className="w-full max-w-sm rounded-2xl border border-[var(--border-color)] bg-[var(--bg-surface)] p-5 sm:p-7 space-y-4 sm:space-y-6">
-        {setLang && (
-          <div className="flex justify-end">
-            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+        <div className="flex items-center justify-between gap-2">
+          <PWAInstallButton compact />
+          {setLang && (
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 ml-auto">
               {(['fr', 'mg'] as const).map((codeLang) => (
                 <button
                   key={codeLang}
@@ -230,8 +232,8 @@ export function LockScreen({
                 </button>
               ))}
             </div>
-          </div>
-        )}
+          )}
+        </div>
         <div className="flex flex-col items-center text-center space-y-2.5 sm:space-y-3">
           <BiznakaLogo size="md" />
           <div className="relative">

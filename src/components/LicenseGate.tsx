@@ -21,6 +21,7 @@ import {
 import { APP_NAME, APP_VERSION_LABEL } from '../lib/version';
 import { BiznakaLogo } from './BiznakaLogo';
 import { useI18n } from '../lib/i18n';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface LicenseGateProps {
   session: LicenseSession;
@@ -166,7 +167,8 @@ export function LicenseGate({
       <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
         <div className="px-4 sm:px-6 py-4 sm:py-6 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
           <BiznakaLogo size="md" />
-          <div className="flex items-center gap-2.5 text-[11px] font-medium">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium">
+            <PWAInstallButton compact />
             {setLang && (
               <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
                 {(['fr', 'mg'] as const).map((codeLang) => (
